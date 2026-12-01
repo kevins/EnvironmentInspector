@@ -69,7 +69,7 @@ you need:
   or with a data snapshot of it, on tables such as Country and Exchange rate ([chapter 12](#12-comparing-data)).
 * Measurements come from a test environment with about 950 tables, 37,000 columns and 517 managed solutions. Your
   numbers will differ.
-* The guide describes version 2.0.0 (`version` in `package.json`).
+* The guide describes version 2.0.1 (`version` in `package.json`).
 
 ## Contents
 
@@ -412,8 +412,8 @@ flowchart TD
    there, or when it is a part of a table that the solution holds "with all objects" ([3.7](#37-solution-components-and-with-all-objects)). Components that are in no solution's list are placed by
    reading their layers ([6.7](#67-components-placed-by-their-layers)). Only components in a chosen solution are kept. With the optional *Managed layers on top*,
    the component lists of the chosen solutions are read too (from the chosen solutions, they already are), and their
-   components whose top layer belongs to another managed solution become candidates that step 4 confirms by their
-   layers ([6.11](#611-managed-layers-on-top)).
+   components, with the parts that no list names of those components, whose top layer belongs to another managed
+   solution become candidates that step 4 confirms by their layers ([6.11](#611-managed-layers-on-top)).
 7. **Step 4: confirm and read the details** ([6.8](#68-step-4-confirming-and-reading-the-details)). The layers of the findings are read from `msdyn_componentlayers`
    ([3.5](#35-msdyn_componentlayers)): the managed layers underneath and the properties the unmanaged layer changes.
    Components found only by the summary are read first, all of them up to 1,000, because the summary also flags a table
@@ -519,8 +519,8 @@ on your computer until you add it to that list. Paths marked *not committed* exi
 | [`package-lock.json`](../package-lock.json) | The exact versions of the build's packages: terser 5.51.2 and the packages it needs, 11 in all. `npm ci` installs exactly these ([2.3](#23-install-the-npm-packages)) |
 | **[`environment-inspector.js`](../environment-inspector.js)** | **The code**: the whole product in one file ([chapter 4](#4-code-architecture) has a map) |
 | [`build-bookmarklet.mjs`](../build-bookmarklet.mjs) | The build: writes the version and the optional environment rules in, minifies, compresses, and writes the three built files ([chapter 14](#14-building-and-packaging)) |
-| [`environment-inspector.bookmarklet.txt`](../environment-inspector.bookmarklet.txt) | Built: the `javascript:` link, one line of about 291 KB |
-| [`environment-inspector.min.js`](../environment-inspector.min.js) | Built: the minified code, about 700 KB; can be pasted into the browser console |
+| [`environment-inspector.bookmarklet.txt`](../environment-inspector.bookmarklet.txt) | Built: the `javascript:` link, one line of about 295 KB |
+| [`environment-inspector.min.js`](../environment-inspector.min.js) | Built: the minified code, about 710 KB; can be pasted into the browser console |
 | [`Install Environment Inspector.html`](../Install%20Environment%20Inspector.html) | Built: the install page, with the link as a button to drag to the favourites bar |
 | [`inspector.settings.example.json`](../inspector.settings.example.json) | An example of the optional environment rules ([14.5](#145-environment-rules-inspectorsettingsjson)) |
 | `inspector.settings.json` | *Not committed.* Your own environment rules, if you use any. A build made with it is for your organization only |
@@ -587,7 +587,7 @@ from its own folder, so `node <path>/build-bookmarklet.mjs` works from any folde
 it prints one line, for example:
 
 ```text
-bookmarklet 2.0.0: 297723 characters (697.6 KB unpacked)
+bookmarklet 2.0.1: 302587 characters (708.5 KB unpacked)
 ```
 
 The first number is the length of the link; the second the size of the minified code that the link carries
@@ -595,8 +595,8 @@ compressed. Each build writes three files, all of them published:
 
 | File | What it is |
 | --- | --- |
-| `environment-inspector.min.js` | The code minified with terser, with the version from `package.json` written in (about 700 KB). It can also be pasted into the browser console |
-| `environment-inspector.bookmarklet.txt` | The link: `javascript:` followed by a small loader that carries the minified code compressed (deflate, then base64) and unpacks it in the browser (about 291 KB) |
+| `environment-inspector.min.js` | The code minified with terser, with the version from `package.json` written in (about 710 KB). It can also be pasted into the browser console |
+| `environment-inspector.bookmarklet.txt` | The link: `javascript:` followed by a small loader that carries the minified code compressed (deflate, then base64) and unpacks it in the browser (about 295 KB) |
 | `Install Environment Inspector.html` | The install page: the link as a button to drag to the favourites bar, the same link in a text box with **Copy**, short instructions, and the version, the build date and the size |
 
 The build stops with an error when:
@@ -631,7 +631,7 @@ the page as its URL (**Copy** copies it).
 
 A favourite keeps the link it was made with. After each build, replace it: edit the favourite and paste the new link,
 or delete it and drag the button again. To see which version a favourite runs, point at the window's title,
-*Environment Inspector*: its tooltip adds the version, for example "Environment Inspector 2.0.0".
+*Environment Inspector*: its tooltip adds the version, for example "Environment Inspector 2.0.1".
 
 To use it, open a page of the environment (for example `https://contoso.crm.dynamics.com`) or the environment's
 Solutions page in the maker portal, and click the favourite. Clicking it outside Dataverse only shows an alert: "Open
@@ -734,7 +734,7 @@ npm run build
 
 * `node --check` reads a file without running it and reports syntax errors.
 * `npm run build` must end with its `bookmarklet ...` line. Look at the size it prints: the link must stay under about 2
-  million characters, the most an Edge favourite holds. The current build is about 297,700 characters.
+  million characters, the most an Edge favourite holds. The current build is about 302,600 characters.
 * The build you commit must be made **without** environment rules: no "Built with your environment rules" line. A build
   with rules carries the names of your environments and is for your organization only ([14.5](#145-environment-rules-inspectorsettingsjson)). Move
   `inspector.settings.json` out of the folder, build, and commit that build.
@@ -1009,7 +1009,9 @@ and from the whole environment, it asks the Default solution's.
 
 **Why it is needed.** Some types cannot be read row by row, because their definitions are not rows of a component
 table with `solutionid` and `ismanaged`. The most important are global choices (type 9): `CLASSIC` has no table for
-them. The summary finds them.
+them. The summary finds them. *Compare environments* asks it too, with *Unmanaged changes*, for the managed global
+choices changed in the environment: the Default solution's, for type 9 only, checked in the same way when it answers
+nothing ([11.3](#113-reading-one-side-readside)).
 
 **What to know about it.**
 
@@ -1079,7 +1081,9 @@ of their own: in the test environment, of their managed components, plug-in step
 types 1,462 of 1,462, column mappings 115 of 115, table mappings 30 of 30, field permissions 3 of 3, and most custom
 control files (web resources named `cc_<control>/…`). A scan from the chosen solutions reaches them through what they
 belong to: a step image through its step, a plug-in type through its assembly, a mapping through its tables, a
-control's files through the control ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)).
+control's files through the control ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)). *Managed
+layers on top* and *Compare environments* reach the parts of components the same way, through the same function,
+`partReads` ([6.11](#611-managed-layers-on-top), [11.3](#113-reading-one-side-readside)).
 
 **Hidden solutions.** Microsoft's base solutions, such as System, are hidden (`isvisible` is false): only 6 of the 517
 managed solutions of the test environment are visible. Many standard tables, forms and views belong only to them, so
@@ -1125,7 +1129,7 @@ the part of the code named in the last column is the one to look at.
 | A managed component whose top layer is unmanaged has `solutionid` = Active and `ismanaged` = true | The layers of all about 83,000 components of a test environment read one by one: the same 135 components found, no other; 17 of 17 on a managed test solution | Step 1, both ways ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)) |
 | From a solution of your own, its component list, the parts of the tables it lists and the parts of the components it lists lead to every component of it that has an unmanaged layer on top | Both ways of step 1 compared field by field in the test environment: 64 of 68 choices the same (the test solution in five ways, 52 Microsoft solutions alone and several together, forced through the chosen solutions' way), the other 4 all with System; samples of each route checked against the components' layers, every miss a Microsoft solution's component | Step 1 from the chosen solutions ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)) |
 | Microsoft's solutions hold components that no component list names and that nothing they list leads to | System, in the test environment: 6 of its 40 findings (four hidden name columns of tables that only an unmanaged solution or no solution lists, two display strings), placed by their layers once the whole environment found them | `path`: a choice with a Microsoft solution reads the whole environment ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)) |
-| Some types have (almost) no rows of their own in component lists: plug-in step images, plug-in types, field permissions, table and column mappings, most custom control files | Every managed component of those types counted against the list rows, in the test environment | `PART_OF`, `BY_TABLE` and the control files ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)) |
+| Some types have (almost) no rows of their own in component lists: plug-in step images, plug-in types, field permissions, table and column mappings, most custom control files | Every managed component of those types counted against the list rows, in the test environment | `PART_OF`, `BY_TABLE` and the control files ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)); `partReads` in step 3b ([6.11](#611-managed-layers-on-top)) and in *Compare environments* ([11.3](#113-reading-one-side-readside)) |
 | Component lists can name a classic type by a newer number: duplicate detection rules 4414, their conditions 4416, which `solutioncomponentdefinitions` defines for the same tables | 8 rules and 10 conditions in the test environment's lists, none under 44 or 45 | `same`, `codeOf` ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)) |
 | `Microsoft.Dynamics.CRM.In` works with `solutionid` in the same filter, on a lookup (a step image's step), on `relationships` by `name` (200 names), and `startswith` on a web resource's `name` | Probed read-only | Step 1 from the chosen solutions |
 | A component's `solutionid` names the solution of its top layer when that layer is managed too, not only when it is the Active layer | 40 of 40 sampled components, records and table definitions alike, compared with their layers in `msdyn_componentlayers` | Step 3b of *Managed layers on top* ([6.11](#611-managed-layers-on-top)) |
@@ -1225,8 +1229,8 @@ window. In the order of the file:
 | `settings` | The settings, the values derived from the connection, the constant tables | `CONFIG`, `VERSION`, `ORIGIN`, `API`, `ACTIVE`, `DEFAULT`, `ORG`, `MAKER`, `IS_DEV`, `IS_PROD`, `CLASSIC`, `NAMES`, `METADATA`, `TABLE_PARTS`, `PART_OF`, `BY_TABLE`, `TABLE_BOUND`, `GROUPS`, `groupOf`, `typeWanted`, `STATE_ONLY`, `MICROSOFT`, `QUIET_NO_ACCESS` | [4.3](#43-settings-config), [4.4](#44-constant-tables-classic-names-metadata-groups-and-others) |
 | `Web API` | Every request with the read-only guard, concurrency, retries, Stop and paging; reading a component's layers | `request`, `requestOnce`, `read`, `write`, `getAll`, `pool`, `slot`, `release`, `pause`, `stopAllReads`, `resumeReads`, `SessionError`, `StopError`, `GUID`, `placeOk`, `getLayers`, `places`, `managedOf`, `managedPrint`, `ExactNumber`, `exactNumbers`, `fileRefOf`, `changedKeys` | [5](#5-the-request-layer), [3.5](#35-msdyn_componentlayers) |
 | `managed solutions` | The list of managed solutions, hidden ones included | `listManagedSolutions` | [8.3](#83-the-choice-screen-and-saved-selections) |
-| `scan` | The scan, the details of the findings, the status line | `scan`, `readDetails`, `readTop`, `loadDetails`, `statusLine` | [6](#6-the-scan-step-by-step) |
-| `compare environments` | Comparing environments: reading a side, snapshot files, what counts as the same, matching and the statuses | `keyOfType`, `matchKey`, `readSide`, `columnsOf`, `recordValues`, `definitions`, `fingerprinted`, `snapshotBlob`, `snapshotName`, `readSnapshot`, `normText`, `norm`, `both`, `topLine`, `unset`, `named`, `compareSides` | [11](#11-comparing-environments) |
+| `scan` | The parts that no component list names, read through the components they belong to (for the scan, its *Managed layers on top* and *Compare environments*); the scan, the details of the findings, the status line | `partReads`, `scan`, `readDetails`, `readTop`, `loadDetails`, `statusLine` | [6](#6-the-scan-step-by-step) |
+| `compare environments` | Comparing environments: reading a side, snapshot files, what counts as the same, what a lookup points to, matching and the statuses | `keyOfType`, `matchKey`, `readSide`, `columnsOf`, `recordValues`, `definitions`, `fingerprinted`, `snapshotBlob`, `snapshotName`, `readSnapshot`, `normText`, `norm`, `both`, `topLine`, `unset`, `named`, `refIndex`, `refPair`, `isRef`, `compareSides` | [11](#11-comparing-environments) |
 | `compare data`, with `tables, counts and definitions`, `the columns and the matching of a table`, `reading records`, `data snapshot files`, `normalizing`, `matching and comparing`, `very large tables` | Comparing data: the tables, their counts, definitions and read access; the columns and the matching of a table; reading records; data snapshot files; values as compared; matching and comparing; tables too large to keep, counted; the memory guard; a whole comparison and a whole snapshot | `DATA_SNAP`, `DATA_LIMITS`, `dataTableList`, `dataCounts`, `dataDefinitions`, `dataAccess`, `dataColumns`, `dataChosen`, `dataMatchPlan`, `dataLookups`, `dataSpec`, `readWhy`, `eachPage`, `dataLine`, `keptTable`, `readDataSide`, `dataSnapshotWriter`, `readLines`, `snapshotKind`, `openDataSnapshot`, `checkDataHead`, `checkDataLine`, `dataSelection`, `readDataSnapshot`, `canonNumber`, `normCell`, `matchValue`, `diffKind`, `kindLine`, `slicer`, `dataHeapCheck`, `dataPlan`, `dataMatch`, `lookupDiff`, `pairer`, `compareTable`, `DataIndex`, `ValueTable`, `countTable`, `compareDataSides`, `dataNotes`, `dataKeepPlan`, `readProgress`, `dataCompare`, `saveDataSnapshot` | [12](#12-comparing-data) |
 | `remove` | Deleting, with the checks before and after each place | `removePlace`, `removeLayers` | [10](#10-deleting) |
 | `files` | Downloads, the CSV and JSON exports | `stamp`, `download`, `csvCell`, `toCsv`, `layersCsv`, `exportJson` | [13](#13-exports) |
@@ -1328,10 +1332,13 @@ without an environment in the address, an alert says what to open, and nothing e
 | `account` | Empty: the browser's session cookie signs the requests | The maker portal account whose token is used |
 
 `connectMaker` ([5.7](#57-the-maker-portal-sign-in)) asks each Dataverse host that the maker portal holds a token for, most recently used first, for
-its environment id with `RetrieveCurrentOrganization`, and keeps the one whose id is the id in the page address. If the
-browser holds the maker portal sign-in of several accounts for that environment and none is marked active, it refuses
-to guess, and the alert says so. If no host matches, the alert says: "The maker portal has no current sign-in to this
-environment's data. Wait until the Solutions list has loaded (or reload the page), then click the bookmark again."
+its environment id with `RetrieveCurrentOrganization`, and keeps the one whose id is the id in the page address. The
+account is the one the portal's own application marks active (`makerAccount`): when that account holds no token for a
+host, nothing is sent there, and a token another account left is never used. If the browser holds the maker portal
+sign-in of several accounts for that environment and none is marked active, it refuses to guess, and the alert says
+so. If no host matches, as when the active account has no token for the environment yet (right after switching
+accounts), the alert says: "The maker portal has no current sign-in to this environment's data. Wait until the
+Solutions list has loaded (or reload the page), then click the bookmark again."
 
 **After connecting**, the rest of the function runs without waiting: the settings and constants ([4.3](#43-settings-config), [4.4](#44-constant-tables-classic-names-metadata-groups-and-others)), the
 functions of the engine, then the window. The window is built at once: a `div` (`host`) covering the page, with a
@@ -1558,7 +1565,7 @@ uses it:
 | `METADATA` | For tables, columns, relationships and keys: the component table's entity set, its id column and its name column ([3.3](#33-managed-and-unmanaged-components)) | Step 1, both ways ([6.3](#63-tables-columns-relationships-and-keys)) |
 | `TYPE_FILTER` | The extra filter that leaves out copies: business-unit copies of roles, activation copies of processes ([3.3](#33-managed-and-unmanaged-components)) | Step 1, both ways ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)) |
 | `TABLE_PARTS` | The types a table "with all objects" brings: columns, relationships, keys, views, charts, forms ([3.7](#37-solution-components-and-with-all-objects)) | Step 3, `solsOf` ([6.6](#66-step-3-which-managed-solutions-hold-each-component)) |
-| `PART_OF` | The parts that no component list names, each with the component it belongs to and its column for it: plug-in step images (their step), plug-in types (their assembly), field permissions (their profile), duplicate detection rule conditions, SLA items, routing rule items, record creation rule items and mobile offline profile items | Step 1 from the chosen solutions ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)) |
+| `PART_OF` | The parts that no component list names, each with the component it belongs to and its column for it: plug-in step images (their step), plug-in types (their assembly), field permissions (their profile), duplicate detection rule conditions, SLA items, routing rule items, record creation rule items and mobile offline profile items | `partReads`, for step 1 from the chosen solutions ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)), step 3b of *Managed layers on top* ([6.11](#611-managed-layers-on-top)) and *Compare environments* ([11.3](#113-reading-one-side-readside)) |
 | `BY_TABLE` | The parts read by their table, each with its column for the table: forms, views, charts, ribbons, custom control default configurations, hierarchy rules, and the table analytics, column image and table image configurations | Step 1 from the chosen solutions ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)) |
 | `TABLE_BOUND` | The types that can belong to a table. With tables chosen, only these types are read, and a finding is kept when it is one of the chosen tables or belongs to one (for a relationship, either of its two tables) | `scan`, `inTables` ([6.5](#65-object-types-and-tables)) |
 
@@ -1802,7 +1809,7 @@ if (!window.__layerScanner) window.__layerScanner = window.__environmentInspecto
 
 ```js
 const s = window.__environmentInspector
-s.version          // "2.0.0" ("__VERSION__" when the source itself was pasted)
+s.version          // "2.0.1" ("__VERSION__" when the source itself was pasted)
 s.environment()    // { org: "contoso", url: "https://contoso.crm.dynamics.com", envId: "..." }
 const all = await s.listManagedSolutions()
 const mine = all.filter((x) => x.unique === 'contoso_projects')
@@ -2362,8 +2369,9 @@ through `read`, with `RetrieveCurrentOrganization`, for the links to the maker p
 [chapter 7](#7-links-to-the-solution-layers-pages) the links).
 
 **Finding the token.** The MSAL cache holds one entry per access token, under a key that contains `|accesstoken|`.
-`accessTokenEntries` reads those entries; each names its scopes (`target`), its account (`homeAccountId`) and its
-expiry (`expiresOn`, in seconds):
+`accessTokenEntries` reads those entries; each names its scopes (`target`), its account (`homeAccountId`), its expiry
+(`expiresOn`, in seconds) and the application it was issued to (MSAL's `clientId`, which the key also names after
+`|accesstoken|`), kept in lower case as the entry's `app`:
 
 `environment-inspector.js`, `scopesOf` and `makerToken`:
 
@@ -2381,25 +2389,51 @@ function makerToken(host, account) {
 expires last. It is called for every attempt of every request, so a token the portal has renewed in the meantime is
 picked up.
 
-**One account.** A browser profile can hold the maker portal sign-in of several accounts. Environment Inspector uses the
-account the portal uses, and never mixes two:
+**One account.** A browser profile can hold the maker portal sign-in of several accounts, and after a switch of accounts
+the token that the previous account left for the environment can still be in the cache. Environment Inspector uses the
+account the portal itself uses, and never mixes two:
+
+* First, the account that the portal's own application marks active: MSAL's active-account entry (a key that holds
+  `active-account`) whose key names the application of the portal's tokens for the host (`apps`, from the entries'
+  `app`). That account is taken even when it holds no token for the host: `makerToken` then finds none, nothing is
+  sent there, and a token that another account left is never used. An active-account entry that another application
+  on the page writes never counts (`others`).
+* With none marked active, the only account that holds a token for the host, as before.
+* With several such accounts and none marked active, or with the portal's applications marking different accounts,
+  `ambiguous`: `connectMaker` then refuses to start.
+* Tokens that name no application (not MSAL's own shape) can't tell the portal's entry from another's: an
+  active-account entry then never picks an account, but one that names an account without a token for the host is
+  taken (`stray`), so that nothing is sent.
 
 `environment-inspector.js`, `makerAccount`:
 
 ```js
-// The account the maker portal is using for a host: the only account with a token for it, or MSAL's active account.
-// { account, ambiguous }: ambiguous when several accounts have one and none is marked active.
+// The account the maker portal is using for a host: the one its own application marks active (MSAL's active-account
+// entry whose key names the application of the portal's tokens for the host; another application's entry never
+// counts), even when that account has no token for the host: nothing is then sent, and a token that another account
+// left there (one used before switching accounts) is never used. With none marked active, the only account with a
+// token for the host. { account, ambiguous }: ambiguous when several accounts have one and none is marked active (or
+// the portal's applications mark different ones).
 function makerAccount(host) {
-  const accounts = [...new Set(accessTokenEntries().filter((e) => scopesOf(e).some((t) => t.startsWith(`https://${host}/`))).map((e) => String(e.homeAccountId)))]
-  if (accounts.length <= 1) return { account: accounts[0] || '', ambiguous: false }
+  const held = accessTokenEntries().filter((e) => scopesOf(e).some((t) => t.startsWith(`https://${host}/`)))
+  const accounts = [...new Set(held.map((e) => String(e.homeAccountId)))], apps = new Set(held.map((e) => e.app).filter(Boolean)), mine = new Set(), others = new Set()
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i) || ''
     if (!/active-account/i.test(k)) continue
-    try { const a = JSON.parse(localStorage.getItem(k)); if (a && accounts.includes(String(a.homeAccountId))) return { account: String(a.homeAccountId), ambiguous: false } } catch { }
+    try { const a = JSON.parse(localStorage.getItem(k)); if (a && a.homeAccountId) (k.toLowerCase().split(/[.|]/).some((p) => apps.has(p)) ? mine : others).add(String(a.homeAccountId)) } catch { }
   }
-  return { account: accounts[0], ambiguous: true }
+  if (mine.size === 1) return { account: [...mine][0], ambiguous: false }
+  // (tokens that name no application, unlike MSAL's own: an active-account entry can't be told to be the portal's, so
+  // it never picks an account; but an account it names that has no token for the host is taken, so that nothing is sent)
+  const stray = !apps.size && [...others].find((x) => !accounts.includes(x))
+  if (stray) return { account: stray, ambiguous: false }
+  return { account: accounts[0] || '', ambiguous: mine.size > 1 || accounts.length > 1 }
 }
 ```
+
+MSAL keeps the active account of an application under `msal.<application id>.active-account-filters`, with its
+`homeAccountId`; split at `.` and `|`, that key names the application, which the portal's tokens name as their
+`clientId`.
 
 **The environment's address.** The maker portal address names the environment by its id, not by its Dataverse
 address, and the cache can hold tokens for several environments. `connectMaker` asks each address the portal holds a
@@ -2420,7 +2454,7 @@ async function connectMaker(envId) {
   for (const host of [...hosts].sort((a, b) => (last.get(b) || 0) - (last.get(a) || 0))) {
     const { account, ambiguous } = makerAccount(host)
     const t = makerToken(host, account)
-    if (!t || t.secondsLeft < 120) continue
+    if (!t || t.secondsLeft < 120) continue   // (no token of the account the portal is using, or one about to end: nothing is sent there)
     try {
       const r = await fetch(`https://${host}/api/data/v9.2/RetrieveCurrentOrganization(AccessType=Microsoft.Dynamics.CRM.EndpointAccessType'Default')`,
         { credentials: 'omit', redirect: 'manual', headers: { Accept: 'application/json', Authorization: 'Bearer ' + t.token }, signal: AbortSignal.timeout(30000) })
@@ -2439,8 +2473,12 @@ async function connectMaker(envId) {
 The addresses come from the scopes of the cached tokens (only `https` addresses ending in `.dynamics.com`), sorted
 by when this page last called them (the browser's resource timing entries), so the open environment's address usually comes first and other environments are asked only
 when needed. Each is asked with its own token (at least 2 minutes left), without cookies or redirects, for 30 seconds
-at most. The first address whose `Detail.EnvironmentId` is the id in the page address is used; when several accounts
-hold a token for it and none is marked active, Environment Inspector refuses to start rather than pick one.
+at most: the token of the account the portal is using for it (`makerAccount`). When that account holds no token for an
+address (just after switching accounts, before the portal has asked for one), nothing is sent there; when no address
+answers with the page's environment id, the start ends with the alert "The maker portal has no current sign-in to this
+environment's data. …". The first address whose `Detail.EnvironmentId` is the id in the page address is used; when
+several accounts hold a token for it and none is marked active, Environment Inspector refuses to start rather than
+pick one (after that one read of the environment's id, with the first of those accounts' tokens).
 
 After `connectMaker`, the start-up checks that the page address still names the same environment: the maker portal
 changes environments without reloading the page.
@@ -2479,7 +2517,12 @@ to that origin, for every query the tool uses. It exposes `Retry-After` to the p
 **Limits.**
 
 * The MSAL cache in local storage is not a documented interface. A future version of the portal could store it
-  differently; Environment Inspector then says it has no sign-in, and never guesses.
+  differently; Environment Inspector then says it has no sign-in, and never guesses. It trusts the portal
+  application's active-account entry: when that names an account without a token for the environment, it refuses
+  rather than use another account's.
+* The account is decided when Environment Inspector starts (`conn.account`). A switch of accounts in the portal while
+  the window stays open isn't noticed: reads, and a confirmed deletion, go on with the account it started with until
+  that account's token ends. After switching accounts, reload the page and click the favourite again.
 * The maker portal renews its token only while the portal page itself is used. A long deletion can outlast it; the
   components not reached are then marked "Not tried". Before a deletion, the confirmation warns when the sign-in ends in
   less than about a minute plus 20 seconds per component. Large deletions are better run from a page of the environment.
@@ -2552,7 +2595,7 @@ The progress line under the title says which step is running:
 | Reading the solution summary (this can take a minute)… | 58% | Step 2, the solution summary, asked for first ([6.4](#64-step-2-the-solution-summary)) |
 | Finding which solutions the components are in…, then the same with (*n* of *N*) | 62% to 64% | Step 3, membership ([6.6](#66-step-3-which-managed-solutions-hold-each-component)) |
 | Checking the remaining components (*n* of *N*)… | 64% to 66% | Components placed by their layers ([6.7](#67-components-placed-by-their-layers)) |
-| Checking managed layers on top: *what*… | 66% to 69% | Step 3b, with *Managed layers on top* ([6.11](#611-managed-layers-on-top)): *what* is the oldest part still reading: "component lists", a type in the plural ("web resources", with "(*n* of *m*)" past 50), "forms of tables held with all objects", "the definitions of tables, columns and keys" and so on |
+| Checking managed layers on top: *what*… | 66% to 69% | Step 3b, with *Managed layers on top* ([6.11](#611-managed-layers-on-top)): *what* is the oldest part still reading: "component lists", the parts that no list names ("plug-in step images of plug-in steps", with "(*n* of *m*)" when it takes more than one request), a type in the plural ("web resources", with "(*n* of *m*)" past 50), "forms of tables held with all objects", "the definitions of tables, columns and keys" and so on |
 | Reading what changed (*n* of *N*)… | 70% to 99% | Step 4, the details ([6.8](#68-step-4-confirming-and-reading-the-details)) |
 | The result's status line | 100% | The end (`statusLine`, [6.9](#69-complete-or-incomplete)) |
 
@@ -2844,6 +2887,12 @@ const activeTop = `solutionid eq ${ACTIVE} and ismanaged eq true`
 | The parts of their tables | `BY_TABLE`: forms (`objecttypecode`), views (`returnedtypecode`), charts and custom control default configurations (`primaryentitytypecode`), ribbons (`entity`), hierarchy rules (`primaryentitylogicalname`), table analytics, column image and table image configurations (`parententitylogicalname`) | `{entity set}?$select={columns}&$filter=solutionid eq {Active} and ismanaged eq true[ and {type filter}] and ({table column} eq '{table 1}' or …)` | 20 tables |
 | | The table mappings of the tables held, whatever their top layer, and their column mappings | `entitymaps?$select={columns},sourceentityname,targetentityname,solutionid,ismanaged&$filter=sourceentityname eq '{table}' or targetentityname eq '{table}' or …`, then `attributemaps?$select={columns}&$filter=Microsoft.Dynamics.CRM.In(PropertyName='entitymapid',…) and solutionid eq {Active} and ismanaged eq true` | 20 tables; 200 table mappings |
 | Tables, columns, keys and relationships | The definitions of the tables held, and of the columns and keys listed on other tables; then the rows of the tables held, of the columns and keys listed or on a table held, and of the relationships listed or with either table held ([6.3](#63-tables-columns-relationships-and-keys)) | `entities`, `attributes`, `entitykeys` by id, `relationships` by name, each `and solutionid eq {Active}` | 200 ids; 100 names |
+
+The reads of the parts of components are built by `partReads` (at the start of the file's `scan` part), which step 3b
+of *Managed layers on top* ([6.11](#611-managed-layers-on-top)) and *Compare environments*
+([11.3](#113-reading-one-side-readside)) call too, each reading a type its own way: here with the sweep's condition, so
+the requests are the same as before `partReads` was shared. It returns the reads, each with the type it reads, the
+type it goes through and how many listed components it covers, for its caller to run, count and guard.
 
 A table mapping found with the Active solution on top becomes a finding as any other (its row carries `solutionid` and
 `ismanaged`, read for that). These parts reach what has (almost) no row of its own in a component list
@@ -3636,7 +3685,7 @@ and one message is enough for the window to say the list might be incomplete.
 | "Solutions of *n* components … there are more than 1,000, so they were not checked: …" | Placing by layers | Too many components without a row to place. |
 | "Solutions of *n* components with an unmanaged layer: they are in no solution's component list and their layers could not be read, …" | Placing by layers | Components that could not be placed. |
 | "*n* components flagged only by the solution summary could not be confirmed, because their layers could not be read: …" | Step 4 | Findings that might not belong in the list. |
-| "Managed layers on top, *part*: `{error}`" | Step 3b | One part of *Managed layers on top* could not be read, for example "the component list of *unique name*" or "relationships"; the candidates the other parts found are still listed ([6.11](#611-managed-layers-on-top)). |
+| "Managed layers on top, *part*: `{error}`" | Step 3b | One part of *Managed layers on top* could not be read, for example "the component list of *unique name*", "relationships" or "plug-in step images of plug-in steps" (the parts that no list names); the candidates the other parts found are still listed ([6.11](#611-managed-layers-on-top)). |
 | "Managed layers on top: `{error}`" | Step 3b | An error that no part caught; the candidates found until then are still listed. |
 | "*n* possible managed layers on top could not be confirmed, because their layers could not be read: …" | Step 4 | Candidates whose layers could not be read: not listed, but they might be covered. |
 
@@ -3826,9 +3875,11 @@ layer then comes on top. The note in the details says the same ([9.2](#92-compar
 
 **What counts.** A component is a candidate when both hold:
 
-* a chosen solution holds it: the solution's component list has it, or the solution holds its table (for a
+* a chosen solution holds it: the solution's component list has it; or the solution holds its table (for a
   relationship, either of its tables) "with all objects" and it is a column, key, relationship, form, view or chart of
-  that table ([3.7](#37-solution-components-and-with-all-objects));
+  that table ([3.7](#37-solution-components-and-with-all-objects)); or it is a part that no list names (`PART_OF`: a
+  plug-in step's image, an assembly's plug-in type, a profile's field permission and the others; a custom control's
+  file) of a component the solution's list has, held by the families that list that component;
 * its top layer belongs to another managed solution, chosen or not. The component's own row says which: its
   `solutionid` names the solution of its top layer, managed or not ([3.3](#33-managed-and-unmanaged-components), [3.9](#39-facts-the-tool-relies-on-and-how-they-were-verified)).
 
@@ -3995,8 +4046,43 @@ const rootsOf = (f) => new Set([...(holders.get(f.key) || []), ...(TABLE_PARTS.h
   the components flagged only by the solution summary, not confirmed yet: a candidate among them goes to `twins`
   instead of the candidates, and step 4 decides (below).
 
-The candidates come from four reads, eight requests at a time (`pool`, `CONFIG.concurrency`; the parts run at the same
-time):
+**The parts that no list names** are read first, through the listed components they belong to, as step 1 reaches them
+on 1S ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)), with the same `partReads`; here each
+type is read its own way, its managed rows with their `solutionid` and the lookup to their component:
+
+`environment-inspector.js`, `scan`, step 3b, `look` (the parts):
+
+```js
+// The parts no list names (a listed step's images, an assembly's plug-in types, a profile's field permissions, a
+// control's files and the others), as step 1 reaches them (partReads), their managed rows: each is held by the chosen
+// solutions that list the component it belongs to. Read before the rows by id, so that a part also listed itself
+// keeps both.
+// (a control's files need its name: not read when the user's role can't read custom controls, which step 1 says)
+const cc = !unreadable.has(types.get(66).kind) && tables.get('customcontrol'), ofParts = new Map()   // type -> its reads
+for (const j of partReads(byCode, { spec: (code) => { const s = wanted(code) && recordSpec(code, types.get(code)); return s && { ...s, sel: `${s.sel},solutionid` } }, where: 'ismanaged eq true', parents: true,
+  found: (code, r, p, s) => { const f = s.make(r); add(f, new Set([...rootsOf(f), ...(holders.get(p) || [])]), lc(r.solutionid)) }, control: cc && { set: cc.EntitySetName, pk: cc.PrimaryIdAttribute } })) {
+  if (!ofParts.has(j.code)) ofParts.set(j.code, [])
+  ofParts.get(j.code).push(j)
+}
+await pool([...ofParts], CONFIG.concurrency, ([code, jobs]) => {
+  const ty = types.get(code), what = `${many(ty.label)} of ${many(types.get(jobs[0].parent).label)}`, n = jobs.reduce((t, j) => t + j.n, 0)
+  // (the custom controls' names refused: said as that type's, as step 1 says it)
+  return part(what, async () => { try { await track(what, jobs.length > 1 ? n : 0, (counted) => pool(jobs, CONFIG.concurrency, async (j) => { await j.go(); counted(j.n) })) } catch (e) { if (e.partCode && refused(e, types.get(e.partCode))) return; throw e } }, ty)
+})
+```
+
+* `partReads` gives each part its parent's key (`parents: true`: the read selects `_<column>_value`, the lookup to the
+  component); `add` then holds the part by the families that list that component (`holders.get(p)`), with its own
+  listing (`rootsOf`), and step 4 confirms it by its layers like any candidate.
+* A listed custom control's files are found by its name (`cc_<name>/…`): the controls' names first, then their files
+  with `ismanaged eq true`. When step 1 found that the user's security role can't read custom controls
+  (`unreadable`), no file is read: their names can't be known, and the refusal is already said under *Not checked*. A
+  refusal of the names here is said the same way, under *Custom control* (`partCode` 66).
+* Each type of part is one part of step 3b (`part`): a failure is "Managed layers on top, plug-in step images of
+  plug-in steps: *error*", and the scan is INCOMPLETE; the other parts go on.
+
+The other candidates come from four reads, eight requests at a time (`pool`, `CONFIG.concurrency`; the parts run at the
+same time):
 
 | Components | Request | Per request |
 | --- | --- | --- |
@@ -4012,9 +4098,9 @@ time):
   A type is read only when its table can be read that way (`recordSpec` is not `null`), the user's security role can
   read it (`unreadable` holds the types in `noAccess` when step 3b starts), and the chosen object types and tables
   call for it (`wanted`: `typeWanted`, and `TABLE_BOUND` when tables are chosen). The types without such a table,
-  global choices among them, are not looked at. Step 3b reads the rows of every listed component, whatever its top
-  layer, so it can meet a type step 1 did not read (on 1S, a type only a patch lists): when the role can't read it,
-  `part` names it under *Not checked*, as step 1 would.
+  global choices among them, are not looked at, and nothing says so. Step 3b reads the rows of every listed
+  component, whatever its top layer, so it can meet a type step 1 did not read (on 1S, a type only a patch lists):
+  when the role can't read it, `part` names it under *Not checked*, as step 1 would.
 * **Forms, views and charts of a table held with all objects** need no row of their own in the list, so they are read
   by their table column (`TABLE_COLUMN`: `objecttypecode`, `returnedtypecode`, `primaryentitytypecode`), with
   `ismanaged eq true`. With tables chosen, only the chosen tables among those held with all objects are read
@@ -4034,12 +4120,15 @@ time):
   cascade settings (the `Relationship` place, [3.4](#34-component-types-and-layer-names)), so a relationship is a candidate when another solution's layer is on
   top of its cascade settings; its definition alone is not looked at. Step 4 reads both places.
 
-The progress line says "Checking managed layers on top: *what*…", between 66% and 69%: "component lists"; each type
-read, in the plural (`many`: "web resources", "processes", "plug-in assemblies"; acronyms stay, as in "SLAs"), with
-"(*n* of *m*)" when there are more than 50 ("columns (50 of 1,200)"); "forms of tables held with all objects" (and
-views, charts); "tables", "columns", "keys"; and "relationships", with "(*n* of *m*)" past 25. A failed part is named
-the same way: "the component list of *unique name*", "web resources", "views of tables held with all objects", "the
-definitions of tables, columns, keys and relationships", "relationships".
+The progress line says "Checking managed layers on top: *what*…", between 66% and 69%: "component lists"; the parts
+that no list names, each type of part with the type it goes through ("plug-in step images of plug-in steps", "web
+resources of custom controls"), with "(*n* of *m*)", the listed components covered, when it takes more than one
+request; each type read, in the plural (`many`: "web resources", "processes", "plug-in assemblies"; acronyms stay, as
+in "SLAs"), with "(*n* of *m*)" when there are more than 50 ("columns (50 of 1,200)"); "forms of tables held with all
+objects" (and views, charts); "tables", "columns", "keys"; and "relationships", with "(*n* of *m*)" past 25. A failed
+part is named the same way: "the component list of *unique name*", "plug-in step images of plug-in steps", "web
+resources", "views of tables held with all objects", "the definitions of tables, columns, keys and relationships",
+"relationships".
 
 **Step 4: confirming the candidates.** A candidate comes from `solutionid` alone, and a part of a table held with all
 objects often has no layer of the solution that holds it, only layers of the solutions that define it ([3.9](#39-facts-the-tool-relies-on-and-how-they-were-verified)):
@@ -4149,13 +4238,18 @@ test hooks, `removeLayers` would skip it: its check before each place finds no A
 | Read | Requests |
 | --- | --- |
 | The component lists of the chosen solutions, with their patches and pending upgrade | One per solution, more when a list has more than 5,000 rows; on 1S read once with step 1's lists (more than 8 lists: one request per 50 solutions), so only the patches' and upgrades' lists are more |
+| The parts that no list names, of the listed components | One per type of part for every 200 listed components that can have it; a listed custom control's files, one request for every 200 controls' names (on 1S, step 1 has read them already: they are read twice), then one per 15 names |
 | The solution of each listed component's top layer | One per type for every 50 components |
 | The forms, views and charts of the tables held with all objects | One per type for every 20 tables |
 | The columns, keys and relationships of those tables | The table definitions first (100 tables per request, unless the scan already read them, [6.3](#63-tables-columns-relationships-and-keys); on 1S only those not read yet, and the columns and keys listed, by id), then one request for every 50 columns or keys, and the relationships by name, 25 per request |
-| The layers of each candidate | One per candidate (two for a relationship), at most 1,000, six at a time |
+| The layers of each candidate | One per candidate (two for a relationship), the parts found included, at most 1,000, six at a time |
 
 In the test environment, the option added 16 requests to a scan of the test solution from its list (51 to 67), and 17
-from the whole environment (330 to 347). The reads of each part of step 3b run eight at a time (`pool`,
+from the whole environment (330 to 347), before step 3b read the parts that no list names. Those add one request per
+type of part for which the chosen solutions list a component (per 200 such components), and one layer read per part
+found; offline, a solution that lists a plug-in step and a custom control costs 5 more requests, besides the rows of
+the step and the control. A scan without the option sends the same requests as before. The reads of each part of
+step 3b run eight at a time (`pool`,
 `CONFIG.concurrency`). A part that fails is named on its own, and `add` keeps the same candidates whatever order the
 answers arrive in; the ranking breaks ties by type, name and key, so the same candidates fall within `topCheckLimit`.
 Their number follows the size of the chosen solutions and the number of candidates, where the rest of a scan from the
@@ -7394,8 +7488,9 @@ component's own row, or for tables, columns, keys, relationships and global choi
 the Active solution for an unmanaged layer on top, otherwise the managed solution whose layer is on top. Two components
 whose definitions match and whose top layers are the same solution are the same; a solution at another version is a
 difference of the solution itself, shown once on its own row ([11.6](#116-running-a-comparison)). Layers are read only
-where nothing else names the layer on top, for global choices (one request each, [11.3](#113-reading-one-side-readside)),
-and for a component whose *Layers* tab is opened ([11.7](#117-the-results-and-the-details)).
+where nothing else names the layer on top, for managed global choices (one request each; one that isn't managed has
+only the Active layer, [11.3](#113-reading-one-side-readside)), and for a component whose *Layers* tab is opened
+([11.7](#117-the-results-and-the-details)).
 
 **Why a snapshot file.** Environment Inspector runs in one page, signed in to one environment. A snapshot saved in the other
 environment needs no second sign-in, works on every page (the environment's own pages and the maker portal), keeps a
@@ -7476,7 +7571,8 @@ only their title and control: the scan shortens its cards below 600 pixels of co
 ### 11.3 Reading one side: `readSide`
 
 `readSide(scope, report, extraKeys)` reads one environment and returns a **side**: `{ format, v, tool, env, takenOn,
-wrLong, scope, languages, otc, tableIds, solutions, items, failed, noAccess, unread, skipped, nameCols, holders }`. A snapshot is a side
+wrLong, scope, languages, otc, tableIds, solutions, items, failed, noAccess, unread, skipped, nameCols, parts, choices,
+holders }`. A snapshot is a side
 saved to a file, so a side read live and a side opened from a file are compared the same way. `scope` is `{ solutions,
 types, tables, direct }`: unique names, object type groups (empty: all), table logical names (empty: all) and
 *Unmanaged changes*. `report(what, fraction)` moves the progress line: each part of the read has its share of the bar
@@ -7498,22 +7594,49 @@ the other side's components, each as `{ k, code, kind }` ([11.6](#116-running-a-
    ([6.11](#611-managed-layers-on-top)); a patch or a pending upgrade chosen on its own counts as itself. One
    `solutioncomponents` request per solution of the families, `CONFIG.concurrency` at a time; a table with
    `rootcomponentbehavior` 0 is held with all its objects ([3.7](#37-solution-components-and-with-all-objects)).
+
+   Then **the parts that no list names**, through the listed components they belong to, as a scan reads them on 1S
+   (`partReads`, [6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)), each read with its id and its
+   lookup to its component only: a step's images, an assembly's plug-in types, a profile's field permissions, the
+   conditions and items of rules and profiles (`PART_OF`, 200 components a request), and a listed custom control's
+   files (the controls' names, then the web resources named `cc_<name>/…`, 15 controls a request). Each part counts as
+   held by the chosen solutions that hold its component, and the ones it gets only that way are kept in its `via`.
+   These reads run at the same time as step 3's, with the step line "Reading this environment: the parts of their
+   components…". A read that fails is named in `failed` ("The plug-in step images of plug-in steps: *reason*"), its
+   type goes into `unread.codes`, and a part of that type read for the other side gets `noRead` ("the plug-in step
+   images of plug-in steps couldn't be read: *reason*"; of web resources, only the controls' files, `cc_…`): both are
+   *Couldn't compare*, not missing. The controls' files are only some web resources, so their failed read puts
+   `61|cc_` into `unread.parts` instead (`CC_UNREAD`), which a snapshot keeps: on the other side, only a web resource
+   named `cc_…` is then *Couldn't compare* (`ccUnread`, in `only`), and any other is compared as read. A refusal is said
+   in `noAccess` instead of `failed`, under the refused type (the custom controls', when their names couldn't be read).
 3. **Unmanaged changes**, when asked: for each component type chosen, the rows whose `solutionid` is the Active
    solution, as in the scan's sweep ([6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)), but without `ismanaged eq true`:
    components that exist only unmanaged, made in the environment itself, are unmanaged changes too. They are marked
    `direct`. A type the user's security role can't read goes to `noAccess`, as in the scan; any other failure is named
    in `failed` ("Unmanaged changes, web resources: *reason*").
+
+   **Global choices** have no row with a `solutionid` for that sweep, so they are swept apart when global choices are
+   compared (`sweepChoices`, `choiceDirect`): one that isn't managed (`IsManaged` false, from
+   `GlobalOptionSetDefinitions?$select=MetadataId,Name,IsManaged`, the request of step 4's names, read once) was made in
+   the environment, its only layer the Active one; the managed ones changed there are those the Default solution's
+   summary flags as customized, type 9, as the scan finds them ([3.6](#36-the-solution-component-summary)): one
+   request, sent only when a managed global choice exists. When it answers nothing, one request for any table tells
+   whether the summary works, as in the scan, and nothing back is a failure. Each choice the summary flagged is
+   confirmed by its layers when its definition is read (`confirm`, below). A failure is named ("Unmanaged changes,
+   global choices: *reason*", which the overview's note calls "global choices"), and global choices go into
+   `unread.codes`, so the other side's are *Couldn't compare*.
 4. **Names for the metadata types.** Tables, columns, keys, relationships and global choices have other ids in each
    environment (a column added in each environment by hand, for example), so they are matched by name: the tables by
    logical name; the columns and keys of every table (100 tables per request, only when columns or keys are compared);
-   every relationship (two requests); every global choice (one request). `keyOf` turns `<type code>|<id>` into the
-   component's **key**: `1|<table>`, `2|<table>|<column>`, `14|<table>|<key>`, `10|<relationship>`, `9|<choice>`, and
-   `<type code>|<id>` for every other type. A column that Dataverse derives from another (`AttributeOf`, such as the
-   name of a lookup) is left out: it has no definition of its own.
-5. **The keys to read**: the components of the lists, each with the chosen solutions that hold it (`sols`); the
-   unmanaged changes (`direct`); the tables held with all their objects; and `extraKeys`, the other side's components,
-   so that a component outside this side's chosen solutions is found rather than reported missing (they are marked
-   `extra`). A **newer component type**, from `solutioncomponentdefinitions` and numbered 10000 and up, gets its number
+   every relationship (two requests); every global choice (one request, shared with step 3's). `keyOf` turns
+   `<type code>|<id>` into the component's **key**: `1|<table>`, `2|<table>|<column>`, `14|<table>|<key>`,
+   `10|<relationship>`, `9|<choice>`, and `<type code>|<id>` for every other type. A column that Dataverse derives from
+   another (`AttributeOf`, such as the name of a lookup) is left out: it has no definition of its own.
+5. **The keys to read**: the components of the lists (the parts of step 2 among them), each with the chosen solutions
+   that hold it (`sols`); the unmanaged changes (`direct`, the global choices of step 3 included); the tables held with
+   all their objects; and `extraKeys`, the other side's components, so that a component outside this side's chosen
+   solutions is found rather than reported missing (they are marked `extra`, and their keys kept in `asked`). A
+   **newer component type**, from `solutioncomponentdefinitions` and numbered 10000 and up, gets its number
    from each environment itself: one table can be type 11658 in one environment and 11684 in another. So the other
    side's key of a newer type is translated to this environment's number through its table name (`kind`,
    `codeOfKind`); a type this environment doesn't have is left out.
@@ -7531,6 +7654,7 @@ The side's `items` are one object per component:
 | `id`, `name`, `schema`, `table` | The component's id, display name, schema or unique name, and table. A plug-in step's table is its message filter's (below) |
 | `nk` | A **name key** for a record type, to match it when its id is not on the other side: `<type>\|<table>\|<kind>\|<value>\|<language>`. `<type>` is the number of a classic type and the table name of a newer one (`keyOfType`); `<kind>` a form's, view's or process's kind; `<value>` the first of `uniquename`, `schemaname`, `connectionreferencelogicalname`, `sitemapnameunique`, `displaystringkey`, `typename`, `name` and `title` that the row has (`KEY_COLS`), else the table's primary name column; `<language>` a display string's language |
 | `sols`, `direct` | The chosen solutions that hold it, and whether it is an unmanaged change (its top layer is the Active layer, step 3) |
+| `via` | For a part that no list names (step 2): the chosen solutions among `sols` that hold it only through the component it belongs to. A snapshot doesn't keep it; it serves a comparison with a snapshot saved by an earlier version ([11.6](#116-running-a-comparison)) |
 | `in` | Every solution whose component list has it, chosen or not, by unique name (any but Default and Active; an empty list: none). A managed solution in the list holds a layer of it, so a layer in one environment only is found even under the layer on top. Missing when not known (the read failed, or a snapshot saved by an earlier version) |
 | `inTable` | The other solutions that hold its table with all its objects, for a column, relationship, key, form, view or chart. Such a solution usually holds no layer of the part: the part keeps the layers of the solutions that define it |
 | `managed` | Whether it has a managed layer (Dataverse's `IsManaged` or `ismanaged`), when the component's table or metadata says. Never compared: it tells an unmanaged layer, in the scan's sense (the Active layer on top of a managed component), from a component made in the environment itself ([11.7](#117-the-results-and-the-details)) |
@@ -7545,8 +7669,10 @@ The side's `items` are one object per component:
 Besides the items, a side keeps what it couldn't read (`failed`, `unread`), the types the security role can't read
 (`noAccess`), the columns that were not compared because Dataverse doesn't return them (`skipped`), each component
 table's primary name column by type (`nameCols`), with which both sides name their components the same way
-([11.6](#116-running-a-comparison)), whether every component's solutions were read (`holders`: `in` and `inTable`), and
-the length past which a web resource's content is kept as its fingerprint (`wrLong`, [11.4](#114-snapshot-files)).
+([11.6](#116-running-a-comparison)), whether every component's solutions were read (`holders`: `in` and `inTable`),
+the length past which a web resource's content is kept as its fingerprint (`wrLong`, [11.4](#114-snapshot-files)), and
+whether it read the parts that no list names and the global choices among the unmanaged changes (`parts` and
+`choices`, `true` for a side read by this version; a snapshot saved by version 2.0.0 has neither, [11.6](#116-running-a-comparison)).
 
 #### Reading the definitions: `definitions`
 
@@ -7561,8 +7687,12 @@ the length past which a web resource's content is kept as its fingerprint (`wrLo
   `GlobalOptionSetDefinitions`: the Web API can't filter them). A choice has no row with a `solutionid`, so its layer on
   top comes from its layers: one `msdyn_componentlayers` request per choice (about a tenth of a second each),
   `CONFIG.concurrency` at a time, keeping the layer with the highest order (the Active layer as `{ active: true }`). A
-  choice whose layers can't be read gets `noRead`, and one line in `failed` counts them ("The layers on top of 3 global
-  choices: *reason*").
+  choice that isn't managed (`managed` false) was made in the environment and has only the Active layer: its top is
+  `{ active: true }`, and its layers aren't read. A choice whose layers can't be read gets `noRead`, and one line in
+  `failed` counts them ("The layers on top of 3 global choices: *reason*"). A managed choice that step 3 took from the
+  solution summary (`confirm`; the summary flags more than unmanaged layers) is an unmanaged change only when its
+  layers show the Active layer on top; otherwise it is dropped, or kept without `direct` when a chosen solution holds
+  it or the other side asked for it (`asked`). One whose layers can't be read stays, *Couldn't compare*.
 * **Every other type**: its own rows, by id, 50 per request (fewer for large rows: 20 for forms, web resources,
   processes, plug-in assemblies and email templates, 10 for reports, canvas apps and mail merge templates,
   `PER_REQUEST`), with `solutionid` and the annotations that give each lookup's table and name. The forms, views and
@@ -7617,9 +7747,12 @@ the length past which a web resource's content is kept as its fingerprint (`wrLo
 A part that fails is named in `failed` ("&lt;what&gt;: &lt;reason&gt;"), and the components it should have read get
 `noRead` (`notRead`), so they show as *Couldn't compare* rather than missing: the tables, columns, keys and
 relationships of a chunk of table definitions, every global choice, the components whose layer on top couldn't be read,
-the other side's components whose search failed, and the roles, apps or plug-in assemblies of a failed read. What can't
-be named one by one (the parts of a table held with all its objects, the forms, views and charts read by table) goes to
-the side's `unread` (tables, type codes and parts), so the other side's components there are *Couldn't compare* too. A
+the other side's components whose search failed, the roles, apps or plug-in assemblies of a failed read, and the other
+side's parts of a type whose reads through their components failed (`partFails`, step 2). What can't be named one by
+one (the parts of a table held with all its objects, the forms, views and charts read by table, the parts of a type
+whose reads through their components failed, the global choices of a failed sweep) goes to the side's `unread`
+(tables, type codes and parts; the custom controls' files as the part `61|cc_`, only the web resources named `cc_…`),
+so the other side's components there are *Couldn't compare* too. A
 type the user's security role can't read goes to `noAccess`, as in the scan; the image configurations that Dataverse
 refuses with its own security error are left out without a note (`QUIET_NO_ACCESS`,
 [6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)). A sign-in that ended (`SessionError`) stops the reading.
@@ -7701,6 +7834,7 @@ Among the checks:
 | An item's `managed` | `true` or `false`; missing otherwise |
 | An item of a classic type kept under a newer number too | Dropped: an earlier version read duplicate detection rules twice (as 44 and 4414); they are kept once, under the classic number (`CLASSIC_KIND`) |
 | `holders`, `wrLong` | `true` or `false`, else `null`; a whole number above 0, else `null` |
+| `parts`, `choices` | `true` only when the file says `true`: a snapshot saved by version 2.0.0 has neither, and reads as `false` ([11.6](#116-running-a-comparison)). An item's `via` is not kept |
 | An item's `parent` | Text, cut to 300 characters |
 | `skipped` | Its texts |
 | `nameCols` | A type name with a plain column name; `null` when the file has none |
@@ -7717,7 +7851,9 @@ on both sides alike, a newer type's number in a name key is replaced by its tabl
 their message filter ([11.6](#116-running-a-comparison)), web resources are compared at the fingerprint length it was
 saved with, and the layers of solutions that aren't compared are compared only when both sides read every solution that
 holds each component (`holders`, [11.6](#116-running-a-comparison)). A note under *Good to know* says what such a
-snapshot lacks ([11.7](#117-the-results-and-the-details)).
+snapshot lacks ([11.7](#117-the-results-and-the-details)). A snapshot saved by version 2.0.0 has all of these but
+`parts` and `choices`: it didn't read the parts that no list names, nor the global choices among the unmanaged
+changes, so this environment's are compared as it read them ([11.6](#116-running-a-comparison)).
 
 ### 11.5 What counts as the same: `norm`
 
@@ -7747,12 +7883,16 @@ snapshot lacks ([11.7](#117-the-results-and-the-details)).
 * **A component matched by its name** ([11.6](#116-running-a-comparison)) has its own id taken out of its text: a view's
   fetch names its own id, which differs in each environment.
 * **Ids of other components matched by name** are read through the pairs (`ctx.ids`, [11.6](#116-running-a-comparison)):
-  on the snapshot's side, a lookup to one of them that has no name (a column mapping's table mapping, a step image's
-  step), and such an id anywhere in a text, reads as this environment's id.
+  on the snapshot's side, such an id anywhere in a text (an app's site map) reads as this environment's id, and so does
+  a lookup to one of them that has no name where `norm` writes lookups (inside JSON held in text). A component's own
+  lookups, on both sides, are compared through the pairs instead (`refPair`, below).
 * **Labels** become their text per language, only in the languages both environments have (a note names the others;
   with none in common, labels aren't compared). A label missing in one of those languages is a difference. When one
   side's languages are not known, every language is compared.
-* **Lookups** become `<table>:<name>`, so a lookup to the same component with another id on each side is the same.
+* **Lookups** become `<table>:<name>` (its id when it has none), so a lookup to the same record with another id on each
+  side is the same. A component's own lookup that both sides hold is compared by what it points to instead
+  (`refPair`, [11.6](#116-running-a-comparison)): a component the comparison matched by its pair, whatever its name;
+  anything else by that name only when the name points to it alone on each side; else not for certain.
 * **A choice column that uses a global choice** that is compared too is compared only on which choice it uses: the
   options are compared once, on the choice itself, instead of on every column that uses it.
 * **Fingerprints** (`#sha256`) stand for the value they replace.
@@ -7830,12 +7970,21 @@ difference: it is developed in one and installed in the other.
    object types and tables chosen the same way (`inScopeType`: a dashboard is not a form, a business rule is not a
    cloud flow; a relationship is in when either of its tables is chosen). `readSide` reads by component type, so
    without this cut a component of an object type not chosen would be *Only in* this environment.
+
+   With a snapshot saved by version 2.0.0 (its `parts` or `choices` not `true`), this environment's parts and global
+   choices are compared as that version read them: a part loses the solutions it has only through its component
+   (`via`), unless the snapshot's item has them too; and a part held only that way that isn't an unmanaged change, or
+   a global choice among the unmanaged changes that no chosen solution holds, is left out when the snapshot doesn't
+   have it (`leftOut`, counted in the *Good to know* note "Not compared: …", [11.7](#117-the-results-and-the-details)),
+   rather than being *Only in* this environment. The side as compared then says `parts` or `choices` `false`, so
+   *Snapshot of this environment* saves it as such.
 3. Gives both sides' long values their fingerprints, at the snapshot's length for web resources (`fingerprinted`,
    [11.4](#114-snapshot-files)), as the snapshot keeps them.
 4. Compares the two sides with `compareSides` and keeps the result in `cmp`: both sides, the rows, the scope, the time,
    the requests, the names shown for each side (`nameA`, `nameB`; " (snapshot)" is added when both have the same name)
    and their short forms (`shortA`, `shortB`), whether any row is an unmanaged change outside the compared solutions
-   (`hasDirect`) or couldn't be compared (`hasError`), and the languages compared (`langs`). The choice is kept in
+   (`hasDirect`) or couldn't be compared (`hasError`), the languages compared (`langs`), and how many of this
+   environment's components were left out for a snapshot saved by version 2.0.0 (`leftOut`). The choice is kept in
    `lastCmp`: **Compare again** repeats this comparison, whatever the choice screen holds since. `cvReset` starts the
    window on the overview ([11.7](#117-the-results-and-the-details)).
 
@@ -7949,12 +8098,52 @@ subject or description, unless that text is an id.
 
 **Ids through the pairs.** Two components matched by name have different ids, and so does every lookup to them.
 `compareSides` therefore maps the snapshot's ids of the pairs matched by name to this environment's (`ctxB.ids`, kept
-as `rows.ids` for the details), and `norm` reads the snapshot's lookups, and the ids in its texts, through it
-([11.5](#115-what-counts-as-the-same-norm)): a column mapping's table mapping, a step image's step. One id is set per
-environment instead: a real-time workflow's step, matched by its workflow (or, in a snapshot saved without the
-workflow, run by Dataverse's workflow-execution plug-in on both sides), runs an activation that each environment made
-itself, so its `configuration` goes to the values set per environment when it is only an id. Any other id that differs
-is a difference.
+as `rows.ids` for the details), and `norm` reads the ids in the snapshot's texts through it
+([11.5](#115-what-counts-as-the-same-norm)): an app's site map. A component's own lookups go through the pairs another
+way. After the matching, `refIndex` indexes each side's matched components by id (to their pair), the names of each
+side's components by their table, and each table's type (`rows.refs`, kept for the details too; a classic type's own
+name from `CLASSIC`, *Form*, *Process* or *View*, not the kind of the first component of the table, which can be a
+dashboard or a cloud flow); then `pair` compares
+each lookup that both sides hold (`isRef`: an object of exactly `table`, `id` and `name`) with `refPair`: a column
+mapping's table mapping, a step image's step.
+
+`environment-inspector.js`, `refPair`:
+
+```js
+// Two lookups, va in this environment and vb in the other, as compared: { st: 'same', 'diff' or 'unsure', a, b, in },
+// a and b their values as compared (one value when they are the same; with each side's id when only the ids tell them
+// apart), in the sides where the name points to more than one (unsure).
+function refPair(va, vb, R) {
+  const ia = lc(va.id), ib = lc(vb.id), pa = R.pairOf.a.get(ia), pb = R.pairOf.b.get(ib)
+  const ta = `${va.table}:${va.name || ia}`, tb = `${vb.table}:${vb.name || (R.ids && R.ids.get(ib)) || ib}`
+  const alone = (s, v, i) => [...(R.names[s].get(`${v.table}|${v.name}`) || [])].every((x) => x === i)
+  const many = va.table === vb.table && pa === undefined && pb === undefined && ia !== ib && !!va.name && va.name === vb.name ? ['a', 'b'].filter((s) => !alone(s, s === 'a' ? va : vb, s === 'a' ? ia : ib)) : []
+  const st = va.table !== vb.table ? 'diff' : pa !== undefined || pb !== undefined ? (pa === pb ? 'same' : 'diff') : many.length ? 'unsure' : ta === tb ? 'same' : 'diff'
+  return st === 'same' ? { st, a: ta, b: ta } : ta !== tb ? { st, a: ta, b: tb, in: many } : { st, a: `${ta} (${ia})`, b: `${tb} (${ib})`, in: many }
+}
+```
+
+* A lookup to a component the comparison matched, on either side, is the same only when both point to the same pair:
+  two plug-in steps with the same name stay two, so a step image moved from one to the other differs, and a renamed
+  step is still the same one.
+* Any other lookup is compared by the name of what it points to (its id when it has none), when that name points to
+  it alone on each side (`alone`: no other component of its table on that side has the name).
+* Two lookups to the same name with other ids, where the name points to more than one component on a side, are
+  `unsure`: neither the same nor a difference. With nothing else different, the row is `review` (*Couldn't compare*),
+  with `unsureKeys` and the reason of `unsureWhy`: "It points to Process update, which can't be matched for certain
+  (more than one plug-in step in Contoso Dev has that name)", the name without the characters that reorder text
+  (`cleanText`), and the type of its table in lower case ("more than one form", whatever kind of form comes first).
+* The values as compared (`a`, `b`) name what each side points to, with each side's id when only the ids tell the two
+  apart (`sdkmessageprocessingstep:Process update (<id>)`); a component's page shows those ([11.7](#117-the-results-and-the-details)).
+
+The index finds a table's components by the type's table (`CLASSIC`) or, for a newer type, by its kind (the name of
+its solution component definition); for a newer type whose definition isn't named as its table, a name more than one
+of its components has isn't seen, and its lookups are compared by name, as before.
+
+One id is set per environment instead: a real-time workflow's step, matched by its workflow (or, in a snapshot saved
+without the workflow, run by Dataverse's workflow-execution plug-in on both sides), runs an activation that each
+environment made itself, so its `configuration` goes to the values set per environment when it is only an id. Any other
+id that differs is a difference.
 
 The solutions a row names are the chosen solutions only: a snapshot compared on fewer of its solutions doesn't count
 the others as a difference. **Other solutions' layers.** When both sides read every solution that holds each component
@@ -7971,7 +8160,7 @@ The status of a pair is the first that applies:
 `environment-inspector.js`, `compareSides`, `pair`:
 
 ```js
-const status = a.noRead || b.noRead ? 'error' : diff.length ? 'diff' : layer ? 'layers' : solDiff.length || otherDiff.length ? 'member' : envDiff.length ? 'env' : 'same'
+const status = a.noRead || b.noRead ? 'error' : diff.length ? 'diff' : unsureK.length ? 'review' : layer ? 'layers' : solDiff.length || otherDiff.length ? 'member' : envDiff.length ? 'env' : 'same'
 ```
 
 A component on one side only is *Couldn't compare* when it couldn't be read on either side, *Only in* when it is known
@@ -7987,7 +8176,7 @@ one shape in the whole window (`cvStatus` gives its kind and its name; the kind 
 | `layers` | *Layers differ* | The definitions match, but the layer on top doesn't (`layerDiff`, below) |
 | `member` | *Layers differ* | Definition and layer match, but other compared solutions hold it (`solDiff`), or a solution that isn't compared (managed in either environment) lists it in one environment only (`otherDiff`, when both sides read every solution that holds each component) |
 | `error` | *Couldn't compare* | A read failed on either side (`noRead`), or the other side couldn't read where it would be (`unread`) |
-| `review` | *Couldn't compare* | A name key points to more than one component on a side |
+| `review` | *Couldn't compare* | A name key points to more than one component on a side; or, in both environments with nothing else different, a lookup points to a name that more than one component has on a side (`unsureKeys`, `refPair` above) |
 | `env` | *Same* | Only values set per environment differ (`envKeys`); the line under its name says which. Not counted as a difference (`cmpSame`) |
 | `same` | *Same* | Nothing differs |
 
@@ -8112,8 +8301,9 @@ count and a plain line between them.*
 per result in one pass over the findings (`e1Data`):
 
 1. **The notes at the top**, amber, only for what no row can carry (`cvNotes().warn`): a snapshot more than 7 days old
-   (`oldNote`), and what couldn't be read, by environment ("Couldn't read in Contoso Dev: …", "Couldn't read which
-   solutions hold each component in …"), each with **Details**.
+   (`oldNote`), and what couldn't be read, by environment ("Couldn't read in Contoso Dev: …", which can name "global
+   choices" and "the plug-in step images of plug-in steps"; "Couldn't read which solutions hold each component in …"),
+   each with **Details**.
 2. **The lane heads** (`e1Lanes`): each environment's name, what it is ("This environment", "Snapshot · 1 day old",
    `snapLine`, the same words on every page of both comparisons) and when it was read or saved; their tooltips hold the
    name and those lines whole, then the address and the snapshot file's name ("Contoso Test", "Snapshot · 1 day old",
@@ -8145,9 +8335,14 @@ per result in one pass over the findings (`e1Data`):
    differ are folded ("Show the 12 that are the same", "Show the 3 Microsoft solutions that differ"); a fold opens in
    place, 40 rows at once, then 150 a frame (`e1Fold`, `E1_CHUNK`), so a thousand solutions never hold the page.
 7. **Good to know**, one folded line under the sheet (`e1Gtk`): the scope and the time, then the other notes
-   (`cvNotes().info`): an older snapshot that doesn't keep the solutions that hold its components, components that
-   couldn't be matched for certain, the languages, columns Dataverse lists but doesn't return, types your security role
-   can't read.
+   (`cvNotes().info`): an older snapshot that doesn't keep the solutions that hold its components; components that
+   couldn't be matched for certain (`review`: those left unmatched, one side each); components in both environments
+   with a lookup to a name that more than one component has (`refs`: "1 component points to another that can't be
+   matched for certain: more than one has its name. It is under Couldn't compare."); this environment's components
+   left out for a snapshot saved by version 2.0.0 (`earlier`: "Not compared: 3 components of Contoso Dev. The snapshot
+   of Contoso Test was saved by an earlier version, which doesn't read the parts that no component list names (such as
+   plug-in step images) or the global choices changed outside the compared solutions. Save a new one there to compare
+   them."); the languages; columns Dataverse lists but doesn't return; types your security role can't read.
 
 Each row is named by its sentence ("Contoso Core. 3.2.1.0 in Contoso Dev, newer, differs from 3.2.0.0 in Contoso Test.
 Managed in both. 4 components differ: 2 different, 1 only in Contoso Test, 1 layer differs."). The rows are one Tab stop
@@ -8220,7 +8415,7 @@ comparison](#the-exports-of-a-comparison)), with the short names:
 | *Only in* | Where it is on its side: "In Contoso Projects 1.3.0.0 in Dev", "In Contoso Fixes in Dev", "Made in Dev itself, in no solution", "An unmanaged change in Dev"; or why it isn't on the other |
 | *Unmanaged only in* | "Test has no unmanaged change on it" |
 | *Layers differ* | "Only the layer on top differs" (the teal tag says where), the solutions on top in each, or the solutions that hold it in one environment only; "Only the layers differ" when nothing more is known |
-| *Couldn't compare* | Why: "2 in Dev and 1 in Test look the same, so they can't be matched for certain", or the read that failed |
+| *Couldn't compare* | Why: "2 in Dev and 1 in Test look the same, so they can't be matched for certain", "It points to Process update, which can't be matched for certain (more than one plug-in step in Contoso Dev has that name)", or the read that failed ("the plug-in step images of plug-in steps couldn't be read: …") |
 | *Same* | "The same in both", or "The same, apart from values set per environment: *names*" |
 
 One property's verb follows what its name names, not its last letter (`severalOf`): the window's own names that name
@@ -8251,10 +8446,11 @@ first when it was folded or past **Show more**). There is no **Delete** here. Th
 component's name, its status as a label and what it is ("Main form · Project").
 
 `cmpLayers` turns the row's two definitions into two layer-shaped objects (named with `SIDE`, characters no solution
-name can hold), with the normalized values as *All properties* (only what both sides have, as `both` keeps it, so the
-page shows what decided the status) and the stored values as *Changes*; the layout of XML and JSON, web resource
-content and **Copy** then work as for layers ([chapter 9](#9-details-and-comparison)). A choice column whose global
-choice is compared too shows "(compared on the choice itself)" for its options.
+name can hold), with the normalized values as *All properties* (only what both sides have, as `both` keeps it, and a
+lookup both hold as `refPair` gives it, so the page shows what decided the status) and the stored values as
+*Changes*; the layout of XML and JSON, web resource content and **Copy** then work as for layers
+([chapter 9](#9-details-and-comparison)). A choice column whose global choice is compared too shows "(compared on the
+choice itself)" for its options.
 
 **What differs** (`e3What`), a side-by-side sheet ("Information in Contoso Dev and in Contoso Test"):
 
@@ -8307,6 +8503,11 @@ choice is compared too shows "(compared on the choice itself)" for its options.
   [9.7](#97-the-line-difference-difflines-folds-and-side-by-side)); the first three long values are open, the others behind **Show the
   differences** (named for screen readers "Show the differences in *name*", with the name in words: "Column set", not
   "Columnsetxml"). An image shows on each side; a value over 1,000,000 characters is "Too large to compare here".
+* **"N properties couldn't be compared"** (`uk`, the row's `unsureKeys`), after those that differ: a lookup that points
+  to a name more than one component has on a side, its own group as in Compare data's record details, each side's
+  value naming what it points to with its id, and the grey dashed question mark between them (`diffRow(k, 'unk')`:
+  `diffRow`'s second argument is the connector, ≠ otherwise; a screen reader hears "couldn't be compared with"). The
+  page's note says why first ("Couldn't compare: It points to …").
 * **Folded**: "Show the 5 properties that are the same" (quiet values, = between them) and "1 value is set per
   environment, so it isn't counted" (both values, = or ≠).
 * **A component in one environment only** shows its definition there, property by property ("Its definition in
@@ -8329,8 +8530,8 @@ Microsoft's table reference gives it (*Table* `objecttypecode`, *Can be deleted*
 `iscustomprocessingstepallowedforotherpublishers`, *Execution order* `rank`, *Execution stage* `stage`, *Deployment*
 `supporteddeployment`, *Invocation source* `invocationsource`, *Columns that start it* `filteringattributes`,
 *Impersonating user* `impersonatinguserid`, *Offline on mobile* `isavailableformobileoffline`, *Silverlight version*
-`silverlightversion`). A name with capitals (`DisplayName`) is split into words; any other stays Dataverse's name
-alone.
+`silverlightversion`, and a step image's *Plug-in step* `sdkmessageprocessingstepid`). A name with capitals
+(`DisplayName`) is split into words; any other stays Dataverse's name alone.
 
 **Values in words.** The choice values Microsoft documents for those columns show in words, each in a span whose
 tooltip is "Stored as *n*" (`VALUE_MORE`, `cmpValueWord`): a form's `formactivationstate` (*Active*, *Inactive*),
@@ -8382,8 +8583,17 @@ name.
   layer. A managed solution that holds a component in one environment only shows as *Layers differ*, since every
   solution's component list is read; what that layer sets is not compared. The details link to each environment's
   solution layers page, and their Layers tab reads this environment's layers.
-* **Global choices** cost one request each for their layer on top. In a snapshot saved by an earlier version it is not
-  known; their definitions are compared all the same.
+* **Global choices** cost one request each for their layer on top, when they are managed (one that isn't has only the
+  Active layer). In a snapshot saved by an earlier version it is not known; their definitions are compared all the
+  same. With *Unmanaged changes*, the managed ones changed in an environment are found through the solution summary,
+  as the scan finds them, and confirmed by their layers.
+* **The parts that no component list names** are read through the listed components they belong to, one request per
+  type of part for every 200 components; with a snapshot saved by version 2.0.0, which didn't read them, this
+  environment's are compared as that version read them, and *Good to know* counts those left out.
+* **A lookup to a name that more than one component has** on a side, where neither is matched, is not guessed: with
+  nothing else different, its component is *Couldn't compare*. For a newer type whose solution component definition
+  isn't named as its table, such a name isn't seen, and its lookups are compared by name. A lookup inside JSON held in
+  text (an object of exactly `table`, `id` and `name`) is still compared by name.
 * **What a definition does not hold** is not compared: data (records that aren't components), a flow's runs, a plug-in
   assembly's content apart from its fingerprint, secrets, calculated and rollup columns, the columns in `SKIP`, and the
   columns Dataverse lists but doesn't return.
@@ -9080,6 +9290,11 @@ records:
 * each table its own compressed part, filled as its records are read (`part(i).add(line)`): lines gathered 256 KB at a
   time, packed by a `CompressionStream('gzip')` whose output is kept as `Blob` parts merged every 8 MB (`gzipSink`), so
   the browser can keep them out of the page's memory;
+* each record's line is checked first against what a reader takes, `DATA_LIMITS.line` (16,777,216 characters, measured
+  as the reader measures it: the line's characters without its line break), before it is counted or kept: several
+  long texts, each under `LONG`, can make one longer. A longer line fails its table alone, thrown from `add()`
+  (`DATA_TOO_LONG`: "A data snapshot can hold at most 16,777,216 characters in one record. Leave this table's long
+  text columns out in its settings."), and the others are saved;
 * `done()` once a table is read; `fail(why)` when it couldn't be, which lets its part go. The unpacked bytes are counted
   at each flush, with room left for the header: a table that would take the file past 20 GB (`DATA_LIMITS.unpacked`,
   what a reader takes) fails alone ("A data snapshot can hold at most 20 GB of records. Save the largest tables in
@@ -9100,6 +9315,14 @@ chosen tables couldn't be found in this environment: contoso_audit."), without *
 when a reason can pass (`canPass`); otherwise **Change selection** is the only button, and it is primary. More than
 25,000,000 records in all stops the write ("A data snapshot can hold at most 25,000,000 records. ...").
 
+A table that fails for one of the writer's limits (`atDataLimit`: `DATA_TOO_LONG`, `DATA_TOO_BIG`, `DATA_TOO_MANY`) was
+read, but couldn't be saved, and `runDataSnapshot` says it apart from the tables that couldn't be read: the toast's
+" *table* couldn't be read." comes first, then " *table* couldn't be saved." (the same forms), and the reasons under
+**Why** follow that order. When no table was saved because of them, the heading is "Couldn't save the chosen tables" and
+the reason "None of the chosen tables could be saved: Essay (A data snapshot can hold at most …)."; with both kinds, it
+says both: "None of the chosen tables could be saved. Couldn't be read: Denied (…). Couldn't be saved: Essay (…)."
+**Try again** follows `canPass` as above, so it never shows for these limits alone.
+
 **A record given twice.** A virtual or elastic table is read without an order (`unordered`), so its provider can give a
 record twice while paging. While such a table is read, its records' identities are kept in an index (`DataIndex`,
 through `identInto`: the id, and for an elastic table the partition), so a record given twice is written once. The index
@@ -9117,6 +9340,9 @@ saved once."
 
 **Export** → *Data snapshot of this environment*, after a comparison, writes the tables read in full here the same way,
 from the lines the comparison kept (`dataSnapOut`), with the columns read for it ([12.16](#1216-the-exports-of-a-data-comparison)).
+It saves all or nothing: when a table has a record too long for a line, nothing is saved, and the message starts with
+the table's name, as its reason names none ("Essay: A data snapshot can hold at most 16,777,216 characters in one
+record. …").
 
 #### Opening: `openDataSnapshot`
 
@@ -9218,11 +9444,28 @@ trimmed and in lower case, so letter case and spaces at the ends don't count, as
 compared (`valueOf`, `lookupPrint`: users, teams, business units, queues and calendars by name, the root business unit
 and its default team as one, currencies by their code when both sides know the codes (`byCode`), else by name, the
 organization as one), any other lookup by the id of what it points to, or by its table and name in lower case when the
-table's lookups are compared by name; any other value as it is compared ([12.9](#129-values-and-lookups)). The values of
-several columns are joined. A record has no match value when one of its match columns has no value: Dataverse doesn't
-keep a key unique then (and the window shows no match value for it). With *Automatic* by a key, a record whose key isn't
-filled takes its primary name's value instead, starting with `\u0002` (never a key's), so it can pair only with a record
-that lacks the key too.
+table's lookups are compared by name; any other value as it is compared ([12.9](#129-values-and-lookups)). The values,
+in the columns' order, make one JSON array (`valueOf` gives the parts), so two different sets of values never give the
+same text, whatever characters a text holds (joined with a separator, as up to 2.0.0, a text that held that character
+could make two records' values the same). A
+record has no match value when one of its match columns has no value: Dataverse doesn't keep a key unique then (and the
+window shows no match value for it). With *Automatic* by a key, a record whose key isn't filled takes its primary
+name's value instead, as a JSON object, `{"name": …}`, never a key's (an array; `nameValue` tells the two apart by the
+first character), so it can pair only with a record that lacks the key too.
+
+`environment-inspector.js`, `matchValue` and `nameValue`:
+
+```js
+function matchValue(m, line) {
+  const v = valueOf(m, m.cols, line)
+  if (v != null) return JSON.stringify(v)
+  if (!m.alt) return null
+  const x = valueOf(m, [m.alt], line)
+  return x == null ? null : JSON.stringify({ name: x[0] })
+}
+// ...
+const nameValue = (v) => isStr(v) && v[0] === '{'   // (a match value of the name, in place of a key's: a key's is an array)
+```
 
 **The rule.** *Automatic* in three steps; *Id only* skips the second; a key, the name or columns chosen skip the first.
 An elastic table is matched by id and partition together, and nothing else.
@@ -9231,7 +9474,10 @@ An elastic table is matched by id and partition together, and nothing else.
    id and its partition.) Then, whatever the setting, the two root business units of the Business Unit table, and in the
    Team table the two roots' default teams, are one pair when both sides know them and neither is paired yet (`rootIds`;
    `how` 4, `byRoot`): each is named after its environment, so no other step would pair them, and `pairer` doesn't compare
-   their names (its `root` argument; a *Good to know* line says so). Elastic tables aside.
+   their names (its `root` argument; a *Good to know* line says so). When the same id has already paired the two roots
+   (the root's id copied to the other environment, as a copy of an environment keeps it), that pair becomes the root's
+   too (`how` 4, `byRoot` instead of `byId`, `rootById`), so its name isn't compared either, and *Id only*'s line that no
+   record has the same id isn't said. Elastic tables aside.
 2. **The match value**, among the records not yet paired. A value makes a pair only when exactly one record on each
    side has it, counted over all of that side's records, not only those left: a value held by records already paired by
    id makes no second pair. Where both sides have records left with a value that more than one record has, every one of
@@ -9273,8 +9519,8 @@ Four cases, *Automatic* on Region, matched by name (E is "Europe"):
 
 `dataMatch` returns each side's partner places (`pairA`, `pairB`, -1 for none), how each pair was matched (`how`: 1 by
 id, 2 by the second step, 3 by the name in place of a key it has no value of, 4 as the root), each record left alone's
-status and reason (`aloneA`, `aloneB`), and the counts (`byId`, `bySecond`, `byName`, `byRoot`, `unsure`, `unsureName`,
-`noValue`). The reasons that name no value (`aloneReasons`) are made once per side and shared by every record that has
+status and reason (`aloneA`, `aloneB`), the counts (`byId`, `bySecond`, `byName`, `byRoot`, `unsure`, `unsureName`,
+`noValue`), and whether the root's pair has the same id on both sides (`rootById`). The reasons that name no value (`aloneReasons`) are made once per side and shared by every record that has
 them: "No record in Test has its id" (by id; an elastic table's "No record in Test has its id and partition"), "No
 record in Test has its Code" (a key, the name or columns), "No record in Test has its id or its Code" (*Automatic*; "…
 its id or its Team Name" for a record matched by its name in place of a key), "It has no Code, so it can't be matched"
@@ -9494,20 +9740,29 @@ table's matching.
 #### Counted: `countTable`
 
 `countTable(T, tb, ta, w)` compares a counted table with fingerprints, in typed arrays, so it holds about 40 bytes a
-record instead of its text:
+record instead of its text (8 more for a table with lookups that can be loose, below):
 
 * **`DataIndex`**, one per side: each record's identity (its id's 128 bits; an elastic table's partition by its hash),
-  the hash of its match value (64 bits), the fingerprint of its compared values (64 bits), its flags and status, and,
-  for this environment's records, the order they were read in and the snapshot's record its value paired it with. A
-  record is found by its identity through open addressing, in slots at least twice as many as the records, from a hash
-  with a seed taken at random. A probe past 4,096 slots, which only records piled up on purpose make, refuses the
-  table. The snapshot's index has room for the records its header counts; this environment's grows as they come.
+  the hash of its match value (64 bits), the fingerprint of its compared values (64 bits, `fp`; with `split`, also
+  `fs`, below), its flags and status, and, for this environment's records, the order they were read in and the
+  snapshot's record its value paired it with. A record is found by its identity through open addressing, in slots at
+  least twice as many as the records, from a hash with a seed taken at random. A probe past 4,096 slots, which only
+  records piled up on purpose make, refuses the table. The snapshot's index has room for the records its header counts;
+  this environment's grows as they come.
 * **`ValueTable`**: the match values by their 64-bit hash, with how many records of each side have each one (all of
   them, as the rule counts them, and those left after the same id) and the first of those left. It grows as values come.
 * **The fingerprints** (`fingerprint`, `murmur32`): two MurmurHash3 x86_32 hashes, each with its own seed, of the
   record's compared values as they are compared, written as one text. Two records whose values are the same as compared
   have the same fingerprint; any other difference gives another one, but for a chance in 2^64. Each comparison takes its
-  seeds at random, so a crafted file can't make records collide or pile on one slot.
+  seeds at random, so a crafted file can't make records collide or pile on one slot. A table with lookups that can be
+  loose (`canLoose`: to currencies, users, teams, business units, queues or calendars, or any lookup when the table's
+  lookups go by name) has two (`split`): those lookups' values in `fp`, its other values in `fs`, so a pair that
+  differs only in those lookups can be told (`fs` the same).
+* **Loose lookups** (`looseValue`): a value whose comparison its fingerprint can't settle alone, as `lookupDiff`
+  compares it: a currency whose code isn't known, a user, team or other environment-data record without its name, a
+  business unit when a root business unit isn't known, another table's record without its name when lookups go by
+  name. A record with one is `LOOSE`. A pair whose fingerprints differ, whose `fs` are the same and one of whose records
+  is `LOOSE`, is compared in full (`judged`), never counted *Different* on its fingerprints alone.
 
 In order, through a run ([12.13](#1213-running-a-comparison)):
 
@@ -9515,21 +9770,37 @@ In order, through a run ([12.13](#1213-running-a-comparison)):
    hash of its match value. A record given twice refuses the table's records in the snapshot, as for a kept table.
 2. `addA(line)` for each of this environment's records, as they are read: when the records are matched by id first, a
    record whose id is in the snapshot is paired at once and compared by fingerprint, and one found different keeps its
-   line, up to the cap. When records are matched by value too, a record left is kept with its identity, value hash and
-   fingerprint, and its line is written to a spool (a gzip `Blob`, 256 KB at a time): whether it will be listed is known
-   only at the end. Matched by id only, a record left is alone for certain, and its line is kept, up to the cap.
+   line, up to the cap (`cand`). The root business unit, or its default team, whose id was copied to the other
+   environment is paired by its id as the root (`byRoot`, `rootById`), its line kept whatever the cap (`root`), so it
+   is always judged in full. A pair past the cap that only its lookups can settle (`full`) waits for the second pass,
+   its lookups here kept as text (`later`: `judge`, one text for the records whose lookups have the same values,
+   `seen` holding the texts met lately; `uB`, each pair's text at the snapshot's record's place). When records are
+   matched by value too, a record left is kept with its identity, value hash and fingerprint, and its line is written
+   to a spool (a gzip `Blob`, 256 KB at a time): whether it will be listed is known only at the end. Matched by id
+   only, a record left is alone for certain, and its line is kept, up to the cap.
 3. `resolve()`: the records left are matched by their values with the same rule as a kept table's
-   ([12.8](#128-matching-records-datamatch)), and each record left alone gets its status and why.
+   ([12.8](#128-matching-records-datamatch)), and each record left alone gets its status and why. A pair by value that
+   only its lookups can settle is noted (`looseL`).
 4. `pick()`: the records listed, the first `CONFIG.dataListCap` (50,000) that aren't the same: this environment's in the
    order they were read, then the snapshot's left alone. The root pair (`rootP`) is listed even past the cap, and its
-   line kept whatever the cap, so it is always judged in full, its name left out, as in a kept table. The lines they
-   need are flagged.
-5. `readSpool()`, then, when one of the snapshot's lines is wanted (`needsFile`), a **second pass** over the file for
-   those lines alone (`wants`, `takeB`), checked against the identity indexed at their place. A file that changed between
-   the two passes leaves the table "Not compared: the snapshot file can't be read any more".
+   line kept whatever the cap, so it is always judged in full, its name left out, as in a kept table; so is the root's
+   pair by id. The lines they need are flagged. The pairs that only their lookups can settle and that aren't listed
+   wait for the second pass too: candidates by id that records left here pushed out of the list, and pairs by value
+   past the list, whose lines here come from the spool (`judgeA`).
+5. `readSpool()`, then, when one of the snapshot's lines is wanted or a pair waits (`needsFile`: `waiting`), a **second
+   pass** over the file for those lines alone (`wants`, `takeB`), checked against the identity indexed at their place.
+   A waiting pair is judged there (`judgeB`) by its lookups alone, its other values being the same: with `lookupDiff`,
+   the kept path's own, *Different* when one differs, else *Couldn't compare* when one can't be compared for certain,
+   else the same, and the counts follow. A file that changed between the two passes leaves the table "Not compared:
+   the snapshot file can't be read any more".
 6. `finish(tr)`: the rows, each pair listed compared in full by the kept table's rules (`pairer`). A pair whose
    fingerprints differed only in how a lookup was shown can turn out the same (then counted, not listed) or not
    comparable for certain. The counts, the columns that differ, and whether the list was cut (`capped`).
+
+So a counted table's counts are a kept table's whatever the cap. Its list can hold fewer records that differ than the
+cap, when pairs that took places in it turn out the same once compared in full; the line under its tabs still says
+"differences listed up to 50,000", and its columns' counts count the records listed. The pairs that wait hold about 80
+bytes each in the worst case (every pair pointing to its own record without a name), in the memory guard's count.
 
 A counted table's *Same* records are counted, never listed, and past the cap so are the others. Its row says "very large" (or "size not
 known") under its name and "differences listed up to 50,000" in its result; its records' tabs and chips count the
@@ -9538,9 +9809,9 @@ large."); and *Good to know* says it was counted. `drop()` lets everything go: a
 
 **The same records either way.** The offline checks compare the counted path with the kept path on the same made-up
 sides (by id, by a key, by the name, *Automatic* with its four cases, an elastic table, read access in part, a
-generated pair of 3,000 records in five settings) and require the same counts and records listed
-([12.19](#1219-how-it-is-tested)). `countLines(x, w)` gives a table's two sides, given whole, to `countTable` as a run
-does, for those checks.
+generated pair of 3,000 records in five settings, and lookups their fingerprints can't settle, with lists of 1, 3 and
+50,000 records) and require the same counts and records listed ([12.19](#1219-how-it-is-tested)). `countLines(x, w)`
+gives a table's two sides, given whole, to `countTable` as a run does, for those checks.
 
 ### 12.12 Memory: `dataHeapCheck`
 
@@ -9617,7 +9888,8 @@ head, progress, opts)`:
    lookups can go through any kept table's matching, then compared one after another, each shown in the overview as
    soon as it is done, while counted tables go on being read. "Comparing: Exchange rate…".
 6. **The counted tables**: their records left matched by value, the lines they list taken from the spool and from the
-   file's second pass (95 to 99%, "Finding the differences in the snapshot: Account…"), then their rows.
+   file's second pass (95 to 99%, "Finding the differences in the snapshot: Account…"), where the pairs past the list
+   that only their lookups can settle are compared too ([12.11](#1211-kept-and-counted-tables)), then their rows.
 7. **The end** (`dataEnd`): the tables a Stop left are "Not compared: stopped", the time, and the notes
    ([12.10](#1210-statuses-and-notes)).
 
@@ -9930,7 +10202,7 @@ and what it holds, a double click) is made once. The CSV's file name and toast a
 | Excel (CSV), every compared column, on a table's page | The same name | The same records, with both values of every compared column (`csvTableLines('cols')`) |
 | Excel (CSV), every record, on a table's page | The same name | Every record of the table, the same ones too, as the search and the column chip keep them, with both values of each column that differs; for a counted table, every record listed (the same ones are counted only) (`csvTableLines('all')`) |
 | Full details (JSON) | `data-compare-<org>-<stamp>.json` | The whole comparison: `format` (`environment-inspector-data-comparison`), `v`, `tool`, both environments, the time, the requests, whether it was stopped; each table with its state, whether it was kept, how it was matched (`match`: `by`, `cols`, and how many records each step matched, `byId`, `bySecond`, with `byName` and `byRoot` when there are any), its lookups' setting, its columns compared (with how many records each differs in), those not compared and why, its counts, and its records that aren't the same, each with its result, name, match value, how it was matched (`matchedBy`: `id`, `key`, `name`, `cols` or `root`), both ids, why, the columns that differ and both records' values; then the notes (`dataJson`). The *Same* records are counted, not listed |
-| Data snapshot of this environment | `data-snapshot-<org>-<stamp>.jsonl.gz` | The tables read in full here, as read for this comparison, each with the columns it read, to compare with later ([12.7](#127-data-snapshot-files)). Off after a table was counted, since its records weren't kept: "Not for very large tables: use Save snapshot", or "Not for tables whose size wasn't known: use Save snapshot" when the only tables counted are those (`dataSnapOut`). Its toast gives the file's size as the others do ("Saved *file* (47 KB, 19 tables, 295 records). …") |
+| Data snapshot of this environment | `data-snapshot-<org>-<stamp>.jsonl.gz` | The tables read in full here, as read for this comparison, each with the columns it read, to compare with later ([12.7](#127-data-snapshot-files)). Off after a table was counted, since its records weren't kept: "Not for very large tables: use Save snapshot", or "Not for tables whose size wasn't known: use Save snapshot" when the only tables counted are those (`dataSnapOut`). Its toast gives the file's size as the others do ("Saved *file* (47 KB, 19 tables, 295 records). …"). When a table has a record longer than a line of a data snapshot (16,777,216 characters), nothing is saved, and the amber message names it ("Essay: A data snapshot can hold at most 16,777,216 characters in one record. …") |
 
 Values are written as the window shows them (a choice as "Active (0)"), except numbers (without grouping or currency
 code), dates (as stored, ISO 8601) and lookups ("Europe (contoso_region)"). Every cell goes through `csvCell` ([13.5](#135-keeping-spreadsheets-safe)); the files start with a
@@ -10024,7 +10296,7 @@ lower `dataHeapStop` trips the memory guard); reload the page afterwards.
 | A value | 1,000,000 characters (`LONG`) | Kept and compared as its fingerprint and length, on both sides |
 | Lines a table's records list | 500,000 (`dataGridMax`) | "Showing the first 500,000 of *n* records. Search or filter to see the others.", under the tabs |
 | Records sorted by name | 100,000 (`dataSortMax`) | They are listed by status in the order they were read, and a line under the tabs says so |
-| A data snapshot | 4 GB packed, 20 GB unpacked, 25,000,000 records, 2,000 tables, 16 MB a line | Refused when opened ([12.7](#127-data-snapshot-files)); when saving, more than 2,000 tables or a header too long is refused before reading, and a table that would pass 20 GB fails alone |
+| A data snapshot | 4 GB packed, 20 GB unpacked, 25,000,000 records, 2,000 tables, 16 MB a line | Refused when opened ([12.7](#127-data-snapshot-files)); when saving, more than 2,000 tables or a header too long is refused before reading, and a table that would pass 20 GB, or one with a record over 16,777,216 characters, fails alone |
 | A query | 31,000 characters | The table fails before any request: "it has too many columns to read in one request" |
 | A page | 1,000 records with a column of multiple lines of text (else up to 5,000) | A page that comes back empty fails the table: "a page of its records was too large for this browser tab" |
 | A saved selection | 500 tables, a name of 60 characters | Not saved; an entry past them isn't read |
@@ -10057,7 +10329,7 @@ And what isn't compared at all:
 During development, *Compare data* was checked offline, in a headless Edge, on made-up Contoso environments whose Web
 API is answered inside the browser, with data snapshots written both by the tool and by an independent writer (Node's
 zlib). That harness is not published: its checks (in `docs_screenshots.mjs`, the script that also makes the screenshots)
-are listed here so a change can be checked against the same cases, by hand or in a harness of your own. It has 263
+are listed here so a change can be checked against the same cases, by hand or in a harness of your own. It has 273
 checks of Compare data's own, in sixteen groups, and shares with *Compare environments* the checks of the redesigned
 results (below):
 
@@ -10065,20 +10337,20 @@ results (below):
 | --- | --- | --- |
 | GG | 31 | The choice screen: the third tab, the table list and the counts (a request that fails is split), the tags and sizes, **Show every table** and the search, the Chosen tables card and its keyboard, a table's settings (the ways to match, **Columns you choose…**, the columns in three groups, lookups), the footer's states, the confirmation of a long read, one result at a time, each tab's own kind of snapshot, the smallest window; and (`GG…e`) the engine's part of them |
 | HH | 19 | Saved selections: saving, the menu, applying (with its warning), removing with **Undo**, the last choice per environment, crafted storage, the selections of *Compare environments*, a snapshot's choice taken when it is opened |
-| II | 18 | Matching: by id, by a key, *Automatic*'s four cases, values held by records already paired, records without a value, letter case and accents, elastic tables, read access in part, the mirror, pages in another order; the counted path against the kept path; Stop while comparing |
+| II | 20 | Matching: by id, by a key, *Automatic*'s four cases, values held by records already paired, records without a value, letter case and accents, elastic tables, read access in part, the mirror, pages in another order; the counted path against the kept path; Stop while comparing; and since 2.0.1, match values that never meet another record's whatever characters their texts hold (U+0001 and U+0002 in two columns, or in place of a key's name), kept and counted, and a counted table's numbers whatever its list's cap (lookups its fingerprints can't settle, with lists of 1, 3 and 50,000) |
 | JJ | 23 | Values by type (decimals, big whole numbers, currency, floating point, no value, choices, several choices, dates, the kinds of text differences), lookups by every rule, long values, columns not compared, exact numbers read from Dataverse, 100 rounds of random changes in a generated pair |
 | KK | 23 | Data snapshot files: saving (one gzip stream that Node reads), opening a 300 MB file in under a second, a file cut at a random byte, other formats and versions, markup and `javascript:` in names and values, lines and files too long, records that aren't valid, a broken structure, `__proto__` and `constructor` as names, a file changed after it was opened, Stop while saving |
 | LL | 33 | The results: D0 while running and D1 after, the title, the three groups, the rows and their states, the notes, a table's records (its matching line, the tabs, the search, a table without differences, one without records), the lines' words for differences hard to see, 200,000 records drawn on screen only, a record's page for each status ("Another id" a grey note), Back to the line of the record shown last, the JSON tab, the pill, a table's records opened while the run goes on, leaving the page, the Web Lock, a tab that slept, the smallest window, counted tables in the window |
-| MM | 9 | The exports: the overview's and a table's CSV, the every-column and every-record CSVs, Full details (JSON), the data snapshot of this environment, counted tables' exports, an export of 200,051 lines |
+| MM | 10 | The exports: the overview's and a table's CSV, the every-column and every-record CSVs, Full details (JSON), the data snapshot of this environment, counted tables' exports, an export of 200,051 lines; and since 2.0.1, the data snapshot of this environment refused, nothing saved and the table named, for a record too long for a line |
 | NN | 21 | Reading: every request a GET to this environment, page sizes, annotations and the order; three tables at a time; a 503 and a 429 waited out; a table refused (403) or too large failing alone; a column Dataverse refuses; plain reasons; Stop at each step; a sign-in that ends; which tables are counted; the index; the memory guard; the file changed between the two passes |
-| OO | 22 | Counts and matching: virtual and elastic tables never sent for counts, a refusal that names a table sent again without it, 0 taken as not known, a ticked table counted exactly (more than 50,000, 5,000 or more, not known), its texts and the footer's; records given twice saved once; keys and chosen columns with lookups to users, teams and currencies; a snapshot without currency codes; Currency's own exchange rate; the root business unit and its default team as one pair; a record matched by its name when its key isn't filled (kept and counted alike); the *Left out* note; a choice's option 0; elastic tables' reasons; the reasons a column is never compared; virtual tables that stop at 5,000; amounts and decimals at their precision; *Date (user local)*; the lookups line of the settings |
-| SS | 15 | Safety and robustness: Power Pages values kept as fingerprints; the wider list of secret names; 10,000 long names sorted at once; a header whose counts lie, and blank lines after the end; a long read of the file not taken for sleep; pages of long texts; the maker portal's sign-in ending before the read (a stand-in for the portal); exports built in slices, and a second click ignored; files a reader would refuse; pages not sent again after a 504 or a timeout; the shared Web Lock; a query too long; 403 reasons; **Open in** for elastic records |
-| WW, WP | 20 | The window: **Save snapshot** with no table read; the view of a data snapshot being saved; the bookmark clicked again when the solutions failed; footers' tooltips and the over-limit text; "Compare again in a moment." only when a reason can pass; a table's records in short windows, with the lane heads kept in view; chosen tables that keep their height while their columns are read; "1 record"; one period; Previous and Next record, then component again in the scan's details; the progress bar's name; the hint without numbers; Stop's focus; long words in toasts; "No table could be compared"; this environment's own snapshot named once |
-| RR, RW | 10 | The last review's fixes: a count still on its way when a run starts (the engine and the window's wait), a snapshot's identity index for unordered tables only, the root's details, a record's environments, long numbers on a record's page, a block that keeps its height when its count arrives, the footer's total as the confirmation's, the footer while counts arrive |
+| OO | 23 | Counts and matching: virtual and elastic tables never sent for counts, a refusal that names a table sent again without it, 0 taken as not known, a ticked table counted exactly (more than 50,000, 5,000 or more, not known), its texts and the footer's; records given twice saved once; keys and chosen columns with lookups to users, teams and currencies; a snapshot without currency codes; Currency's own exchange rate; the root business unit and its default team as one pair; a record matched by its name when its key isn't filled (kept and counted alike); the *Left out* note; a choice's option 0; elastic tables' reasons; the reasons a column is never compared; virtual tables that stop at 5,000; amounts and decimals at their precision; *Date (user local)*; the lookups line of the settings; and since 2.0.1, the root business unit and its default team with the same id in both environments matched as the root whatever the matching, kept and counted |
+| SS | 17 | Safety and robustness: Power Pages values kept as fingerprints; the wider list of secret names; 10,000 long names sorted at once; a header whose counts lie, and blank lines after the end; a long read of the file not taken for sleep; pages of long texts; the maker portal's sign-in ending before the read (a stand-in for the portal); exports built in slices, and a second click ignored; files a reader would refuse; pages not sent again after a 504 or a timeout; the shared Web Lock; a query too long; 403 reasons; **Open in** for elastic records; and since 2.0.1, **Save snapshot** of a table with a record longer than a data snapshot's line, which fails alone while the others are saved, and the writer at exactly the line a reader takes |
+| WW, WP | 23 | The window: **Save snapshot** with no table read; the view of a data snapshot being saved; the bookmark clicked again when the solutions failed; footers' tooltips and the over-limit text; "Compare again in a moment." only when a reason can pass; a table's records in short windows, with the lane heads kept in view; chosen tables that keep their height while their columns are read; "1 record"; one period; Previous and Next record, then component again in the scan's details; the progress bar's name; the hint without numbers; Stop's focus; long words in toasts; "No table could be compared"; this environment's own snapshot named once; and since 2.0.1, the save toast of a table with a record too long, in amber, "couldn't be saved" (it was read) with its reason under **Why**, said apart from a table that couldn't be read, and the window when no table could be saved, with that kind alone or both |
+| RR, RW | 11 | The last review's fixes: a count still on its way when a run starts (the engine and the window's wait), a snapshot's identity index for unordered tables only, the root's details, a record's environments, long numbers on a record's page, a block that keeps its height when its count arrives, the footer's total as the confirmation's, the footer while counts arrive; and since 2.0.1, the root's page when its id is the same in both environments, matched under *Automatic* |
 | FR | 2 | The final review's fixes in the window: nothing starts when the window is closed during the wait for counts; the tooltips of a count still on its way and of a table only in the snapshot (with OO9b, a counted table's root pair, and RR3, the root's details) |
 | HD | 17 | The release review's fixes: lookups compared through another table's matching named so, also for a table opened during the run; the snapshot's file name in a record's lane head; tables opened while the run goes on with differences, lookups, *Only in* and *Couldn't compare* records; the export menu's first item; the status tooltips; D0's hidden connector words; the matching line and its tooltip; the choice note that names the label; a record's key and id never cut from 801 to 1,120 px and at 900 px and less; two lines with the same name and value told apart by their ids; the snapshot toast's folded reasons; a search that extends the last one; and from the polish round: three exports asked for at once each made in turn, with the toast that says so, and what an export holds fixed when it is asked for; a table's records naming only the records its list draws; the lane heads cut nothing at 1,440, 1,280, 720 and 640 px, their bars level, the snapshot's line the same on D1 and D3 |
 
-**The redesigned results** have 276 checks of their own, run on both comparisons, each named for what it covers (a
+**The redesigned results** have 278 checks of their own, run on both comparisons, each named for what it covers (a
 suffix says the level: `.d0` to `.d3` for Compare data, `.e`, `.e1` to `.e3` for Compare environments), and 31 more
 for the side-by-side parts that D3, E3 and the scan's details share:
 
@@ -10100,7 +10372,7 @@ for the side-by-side parts that D3, E3 and the scan's details share:
 | XR | 12 | The answer first: every title, figure and sentence against the engine's result |
 | XS | 21 | The statuses: each one's icon, colour, shape and word, told apart without colour too, and in a contrast theme |
 | XT | 1 | The teal tag giving way to a line's sentence |
-| XU | 34 | One rule for an unmanaged layer on every screen and export (a component made in an environment is *Unmanaged: made in Dev*; a managed one changed through an unmanaged solution has the teal tag "over" its solution), the wording of the lists' first sheet, titles and empty lists with a Filter on, the snapshot's age, labels shown as text in one or several languages, the names of a form's and a view's properties, and names from a crafted snapshot isolated or refused; and from the polish round: a component whose managed flag isn't known, made in Dev, said so on every screen and export; the words for one component and for all of them; the lane heads wrapping instead of cut, a long environment name too, both bars level; the version row's dot never starting or ending a line; the overview's exports in the screen's order; choice values in words with "Stored as" tooltips; and from the final review (the sample data's `cmpwords` variant: a plug-in step, a classic workflow, a business rule and a Quick Find view): every property of those and of a form named in words over Dataverse's name, the names that clashed with their values (*Form state*, *Merged with updated layout*, *Status*, *Status reason*, *On or off*), two forms of one thing named apart (*Columns (JSON)*, *Definition (XAML)*) in the list's line and the CSV, the line's verb ("Runs as differs"), *Quick Find view*, a process's language by name, "Stored as" on a component in one environment only, the row heads' tooltips, no name cut at 1,280 px; the *Version* row level at five widths and wrapping between its parts; the overview's lane-head tooltips holding every line; and after it, a process's *Allows other publishers' steps*, whole at 1,280 px, with its line's verb and the CSV's words |
+| XU | 36 | One rule for an unmanaged layer on every screen and export (a component made in an environment is *Unmanaged: made in Dev*; a managed one changed through an unmanaged solution has the teal tag "over" its solution), the wording of the lists' first sheet, titles and empty lists with a Filter on, the snapshot's age, labels shown as text in one or several languages, the names of a form's and a view's properties, and names from a crafted snapshot isolated or refused; and from the polish round: a component whose managed flag isn't known, made in Dev, said so on every screen and export; the words for one component and for all of them; the lane heads wrapping instead of cut, a long environment name too, both bars level; the version row's dot never starting or ending a line; the overview's exports in the screen's order; choice values in words with "Stored as" tooltips; and from the final review (the sample data's `cmpwords` variant: a plug-in step, a classic workflow, a business rule and a Quick Find view): every property of those and of a form named in words over Dataverse's name, the names that clashed with their values (*Form state*, *Merged with updated layout*, *Status*, *Status reason*, *On or off*), two forms of one thing named apart (*Columns (JSON)*, *Definition (XAML)*) in the list's line and the CSV, the line's verb ("Runs as differs"), *Quick Find view*, a process's language by name, "Stored as" on a component in one environment only, the row heads' tooltips, no name cut at 1,280 px; the *Version* row level at five widths and wrapping between its parts; the overview's lane-head tooltips holding every line; and after it, a process's *Allows other publishers' steps*, whole at 1,280 px, with its line's verb and the CSV's words; and since 2.0.1 (the `cmpref` variant), a step image moved to the other plug-in step of the same name, *Different* with *Plug-in step differs* and each side's step with its id, and one on a name that two unmatched steps share on each side, *Couldn't compare* with its reason, its group and the Good to know note |
 | XV | 7 | Values side by side: marks, notes under a pair, long values, *Later* |
 | XW | 14 | Window sizes from 1,440 down to 640 px: what each level keeps and drops |
 | SB | 31 | The side-by-side parts: folds that stay open when a page is drawn again, only the page shown held, the lane heads' bars when they stick, a line one side alone has, indents, a large form drawn again in under 200 ms; nested XML at 1,280 px with `>` and `/>` on their own lines, an added attribute that leaves the others unchanged, a value with thousands of changed lines lined up (or said too changed to line up), and a large form and site map drawn again and Swapped without being compared again (200 and 300 ms); a value lined up only in part saying what is drawn ("10 lines differ; a part with too many changes isn't lined up (…)") |
@@ -10119,12 +10391,23 @@ property names changed: a form's *Form state* `formactivationstate` (Microsoft's
 *Form state*), and XU9j also that its five pages cut no name at 1,280 px; XU9k (with `.env`) checks the third name,
 and XA2b and XA2b.e that the lane heads' descriptions hold only what their tooltips add.
 
+Version 2.0.1 added 35 checks, 31 of which fail on 2.0.0 (MA2, MA4, MA5 and Z1.cover check what stays as it was):
+Compare data's II15, II10f, MM4c, OO9c, SS16, SS17, WW17, WW17b, WW17c and RR3b (above); MA1 to MA5, the maker portal's
+account ([16.6](#166-the-maker-portal)), which run with Compare data's checks, after SS15's stand-in for the portal; TP1
+to TP5 and Z1.cover, the parts that no list names in *Managed layers on top* ([16.8](#168-managed-layers-on-top));
+CC33a to CC33c, CC34a to CC34g, CC35 and CC36, the global choices, the parts and the lookups of *Compare environments*
+([16.9](#169-comparing-environments)); and XU16 and XU17 (with `.env`, above). One took new expected text on purpose:
+CC32a, as a duplicate detection rule's condition is now held also by the solutions that hold it through its rule.
+None was loosened.
+
 How the harness runs them: `check` runs every offline check of the tool, the scan's, both comparisons' and the
-redesign's (774 in all); `datacheck` runs Compare data's alone; `datapick` only the choice screen's, `dataview` only
-the results', and `datacount` only the very large tables' engine checks; `e1check`, `e2check` and `e3check` run
-those of Compare environments' overview, lists and component pages alone, `sbsview` those of the side-by-side parts
-(`sbslong` only its long values), `pickhead` those of the choice screens' header, `hdlayout` Compare data's narrow
-layouts, `a11ycheck` the focus rings and contrast themes, and `commentcheck` ZC1 alone. `scale` compares 1,000,000 records a side, counted and kept, and
+redesign's (809 in all); `datacheck` runs Compare data's alone (with MA1 to MA5); `datapick` only the choice screen's,
+`dataview` only the results', and `datacount` only the very large tables' engine checks; `e1check`, `e2check` and
+`e3check` run those of Compare environments' overview, lists and component pages alone, `sbsview` those of the
+side-by-side parts (`sbslong` only its long values), `pickhead` those of the choice screens' header, `hdlayout` Compare
+data's narrow layouts, `a11ycheck` the focus rings and contrast themes, `makercheck` the maker portal's stand-in (SS15
+and MA1 to MA5), `cover` the parts that no list names and the global choices (TP, CC33 and CC34), and `commentcheck`
+ZC1 alone. `scale` compares 1,000,000 records a side, counted and kept, and
 measures the time and the memory. `layout` measures the choice screen's cards, Compare data's included, at five window
 sizes, and checks that no row moves as the counts arrive; `cmpview` and `mockshots` write screenshots of every level
 of both tabs, the second at six window sizes, and `pcmpprobe` those of a comparison's screens at four window sizes
@@ -10295,7 +10578,7 @@ node build-bookmarklet.mjs
 ```
 
 `npm run build` does the same as the second line. The last line of the output gives the version and the sizes, for
-example `bookmarklet 2.0.0: 297723 characters (697.6 KB unpacked)`.
+example `bookmarklet 2.0.1: 302587 characters (708.5 KB unpacked)`.
 
 ### 14.1 `build-bookmarklet.mjs` step by step
 
@@ -10381,7 +10664,7 @@ ASCII. The base64 text contains none of them, so the link stays readable.
 **The size limit.** Edge accepts a favourite's address of up to about 2 million characters, so the link's size does not
 hold back new code. The link is still compressed: it stays short to copy and to keep in a browser's favourites, and
 unpacking it takes a few milliseconds when it is clicked, nothing next to the scan's requests. The minified code alone
-is about 700 KB; compressed and in base64, the current build is a link of about 297,700 characters. Each kilobyte of
+is about 710 KB; compressed and in base64, the current build is a link of about 302,600 characters. Each kilobyte of
 minified code costs about 0.4 KB of link; comments and long names cost nothing (terser removes and shortens them). Check
 the size after every build ([18.3](#183-check-the-link-size)).
 
@@ -10410,10 +10693,10 @@ page.
 
 | Where | How |
 | --- | --- |
-| The window | The tooltip of the title "Environment Inspector": "Environment Inspector 2.0.0" |
+| The window | The tooltip of the title "Environment Inspector": "Environment Inspector 2.0.1" |
 | The console | `window.__environmentInspector.version` |
-| The install page | The footer: "Version 2.0.0 · built 2026-11-21 · 290.7 KB link (697.6 KB unpacked)" |
-| The build output | `bookmarklet 2.0.0: ...` |
+| The install page | The footer: "Version 2.0.1 · built 2026-12-01 · 295.5 KB link (708.5 KB unpacked)" |
+| The build output | `bookmarklet 2.0.1: ...` |
 
 The exports do not carry it. Code pasted from `environment-inspector.js` without a build shows `__VERSION__` ([17.4](#174-running-the-code-without-the-favourite)).
 
@@ -10790,14 +11073,16 @@ results' Type column and bubbles are unchanged (they show types, not groups).
 Test every change in a development or test environment, never in production, in Edge with the developer tools open
 (F12). The repository holds no automated tests: the harness used during development is not part of the published
 project. It has two kinds of tests: offline checks that run the built tool in a headless Edge against made-up Contoso
-environments answered inside the browser (774 checks: the scan's, with both ways of its step 1 compared field by
+environments answered inside the browser (809 checks: the scan's, with both ways of its step 1 compared field by
 field, the comparisons' rules and windows, and the checks of their redesigned results, [12.19](#1219-how-it-is-tested)), and tests that
 drive a signed-in browser against a test environment. [16.9](#169-comparing-environments) and
 [12.19](#1219-how-it-is-tested) say what they cover for the comparisons. Its modes (`node docs_screenshots.mjs <mode>`, from `tests/`): `check`
-runs all 774 checks; narrower ones run a part while working, each also part of `check`: `scancheck` (the scan's),
+runs all 809 checks; narrower ones run a part while working, each also part of `check`: `scancheck` (the scan's),
 `paths` (the scan's two ways), `lyview` (the *Unmanaged layers* tab in the comparisons' look), `lyreaders` (the
 test-environment tests' readers of the scan's details, on the made-up screens), `sbsview` (the side-by-side parts),
 `cmpcheck` (*Compare environments*'), `cmpdup` (duplicate detection rules listed under the newer numbers 4414 and 4416),
+`cover` (the parts that no component list names and the global choices, in *Managed layers on top* and *Compare
+environments*), `makercheck` (the maker portal's stand-in: the sign-in ending before a read, and the account used),
 `e1check`, `e2check` and `e3check` (its overview, lists and component pages), `pickhead` (the choice screens'
 header), `sbslong` (long values), `a11ycheck` (focus rings, contrast themes, reduced motion), `commentcheck` (the
 code's comments), `datacheck`, `datapick`, `dataview`, `hdlayout` and `datacount` ([12.19](#1219-how-it-is-tested));
@@ -10975,6 +11260,13 @@ Restore with `window.fetch = realFetch`, or reload.
 | Change to another environment in the portal, click the favourite | The old window is replaced by one for the new environment (its name in the title bar) |
 | Delete from the portal | As [16.4](#164-deleting-checks); with many components ticked late in the sign-in's life, the amber note in the confirmation |
 | The portal signed in with two accounts, none active | "This browser holds the maker portal sign-in of more than one account for this environment, ..." and nothing runs |
+| Switch to another account in the portal, then reload the page and click the favourite before the Solutions list has loaded | "The maker portal has no current sign-in to this environment's data. ...", and no request to the environment's address in the Network tab: the previous account's token is never used. Once the list has loaded, the favourite starts with the new account |
+
+During development, the account's choice was checked offline in a stand-in for the portal that writes MSAL-shaped
+entries (MA1 to MA5: the portal's own application marking an account active, with or without its token for the
+environment; another application's active account; one account or two with none marked active), counting every
+request and the account whose token it carries ([12.19](#1219-how-it-is-tested), `makercheck`). It was not run against
+the real maker portal.
 
 ### 16.7 Large environments and throttling
 
@@ -11008,7 +11300,11 @@ window.fetch = (url, init) => (String(url).includes('/api/data/v9.2/msdyn_soluti
 ### 16.8 Managed layers on top
 
 The sample data used to check *Managed layers on top* during development is not part of the published files. Test the
-option in a test environment, in one of two ways ([6.11](#611-managed-layers-on-top) explains what it does).
+option in a test environment, in one of two ways ([6.11](#611-managed-layers-on-top) explains what it does). Offline,
+TP1 to TP5 check the parts that no list names: a plug-in step's image and a custom control's file that another
+solution covers are listed (TP1, and TP4 in the window), at a cost of 5 requests besides the rows of the step and the
+control (TP2); a failed read of the images makes the scan INCOMPLETE and is named, while the file is still listed
+(TP3); a role that can't read custom controls skips the files and is said once (TP5).
 
 **With Microsoft's solutions.** Microsoft layers its solutions on each other, so every environment already has managed
 layers on top among them. In the console, set `window.__environmentInspector.config.managedMicrosoft = true` ([4.6](#46-the-test-hooks-on-window__environmentinspector)). Then
@@ -11043,6 +11339,7 @@ page, afterwards.
 | A Microsoft solution chosen as well, `managedMicrosoft` off | The banner "Managed layers on top weren't looked for under ..." names it |
 | Exports | Excel (CSV) of the **Managed on top** list: *Layer on top* is the second solution. Full details (JSON): `managed` with `checked: true`, and the row's `managedTop`, `onTop` and `holderUniques` |
 | Network tab | Only GETs: one `solutioncomponents?...&$filter=_solutionid_value eq ...` per chosen solution, patch and pending upgrade (and more pages for a long list), each once, at the start of a scan from the chosen solutions; reads with `Microsoft.Dynamics.CRM.In` and `solutionid` in `$select`, then the candidates' `msdyn_componentlayers` |
+| A part that no list names, covered: a plug-in step with an image in both solutions, the second installed later | The image is found through its step (`sdkmessageprocessingstepimages?…&$filter=Microsoft.Dynamics.CRM.In(PropertyName='sdkmessageprocessingstepid',…) and ismanaged eq true`, one request per 200 listed steps) and listed when its layers show the second solution's on top of the first's, *Overridden by* the second |
 | The fix | Remove the web resource from the second solution, raise its version and import it as an upgrade (or uninstall it), then scan again: the row is gone, and the first solution's version is in effect |
 
 When you are done, uninstall the two solutions from **Solutions**, the second one first.
@@ -11052,10 +11349,17 @@ When you are done, uninstall the two solutions from **Solutions**, the second on
 The comparison only reads, so it can be tested in any environment ([chapter 11](#11-comparing-environments)). Use a
 solution of your own first: a small scope keeps each test short. To compare an environment with itself, save a
 snapshot there and compare with it at once. During development, the comparison was checked offline, on made-up
-Contoso environments answered inside the browser (62 checks of its own: BB for the window, CC for the rules, DD for the
+Contoso environments answered inside the browser (74 checks of its own: BB for the window, CC for the rules, DD for the
 runs, EE for the lists and details, FF for the other solutions; its saved selections are among the HH checks, and the
 redesigned results' checks, shared with *Compare data*, are listed in [12.19](#1219-how-it-is-tested)), and in a test
-environment, compared with itself and with a snapshot of it; that harness is not published.
+environment, compared with itself and with a snapshot of it; that harness is not published. Since 2.0.1, CC33a to
+CC33c check the global choices among the unmanaged changes (found, compared, and a summary that fails or answers
+nothing), CC34a to CC34e the parts that no list names (read through their components and held by their solutions, a
+failed read, the note in the window, a snapshot saved by 2.0.0), CC34f and CC34g the custom controls' names that can't
+be read (HTTP 500, or refused), here and in a snapshot saved so: only the controls' files are *Couldn't compare*, any
+other web resource on one side only is *Only in* that side, CC35 the lookups compared through the matched components (a
+step image moved to the other step of the same name, a renamed step, a name two unmatched steps share), and CC36 the
+reason of such a shared name, which names the type ("more than one form", a dashboard listed first).
 
 | Test | Expected |
 | --- | --- |
@@ -11082,6 +11386,8 @@ environment, compared with itself and with a snapshot of it; that harness is not
 | The overview's *Other solutions* | Every other solution installed in either environment, with its version in each and what differs; Microsoft's that differ, and those that are the same, folded; a solution that holds compared components opens their list |
 | A managed solution, not chosen, that holds a compared component in one environment only (add the component to a second managed solution installed in one of them) | *Layers differ*, "In *solution* in Dev only"; the details list every solution that holds it in each environment, the one the other lacks marked *not in Test*; the CSV's *Solutions in* columns name them |
 | A component made in the environment itself, with *Unmanaged changes* on | No teal tag, and not counted under *Unmanaged layer on top*; its page says "Unmanaged: made in *environment*" as its layer on top |
+| A global choice made in the environment, or a managed one changed there, outside the compared solutions, with *Unmanaged changes* on | Listed among the unmanaged changes; the Network tab has `GlobalOptionSetDefinitions?$select=MetadataId,Name,IsManaged` once, and, when a managed one exists, one `msdyn_solutioncomponentsummaries?…(msdyn_componenttype eq 9)…` request |
+| A plug-in step that a compared solution lists, with an image | The image is compared too, held by the step's solution; moved to another step of the same name in one environment, it is *Different*, "Plug-in step differs", each side's step named with its id on its page |
 | A data snapshot opened under *Compare environments* | "This is a data snapshot. Open it under Compare data.", with **Open it there**, which opens it under *Compare data* |
 | The smallest window (720 × 560) | The Compare with strip stays one line, the object types keep a few rows, and the right column scrolls. In the results, each overview row takes two lines (its kinds dropped), a list's lines put what differs under the name, a component's rows put their label above their values, and the header's buttons show their icons only |
 | The statuses | Each with its own icon and word: *Different* an orange disc with ≠, *Couldn't compare* a grey dashed ring with ?, *Layers differ* teal; told apart in a contrast theme and without colour vision |
@@ -11115,7 +11421,9 @@ the offline checks cover.
 | A table opened while the run goes on | Its records, and a record of it, open as soon as it is compared; a row not compared yet says "opens once it is compared" |
 | **Stop** while this environment is read | Back to the choice: "Comparison stopped." |
 | A table your role can't read (or a virtual table that can't be read in full), with others | That table under "couldn't be compared", *Can't read* in its lane and one sentence ("Your security role can't read it in *environment*."); its full reason when chosen, and no "Compare again in a moment." for a refusal; the others compared |
-| That snapshot taken as another environment's: every record given another id, the root business unit and its default team renamed | The root business unit and its default team are each one pair (*Matched as the root business unit*, *… root business unit's team*), *Different* only by their names; teams without an object id matched by *Team Name* |
+| That snapshot taken as another environment's: every record given another id, the root business unit and its default team renamed | The root business unit and its default team are each one pair (*Matched as the root business unit*, *… root business unit's team*), the same: their names aren't compared, and *Good to know* says so; teams without an object id matched by *Team Name* |
+| Business Unit and Team compared with a snapshot of a copy of the environment (the root business unit keeps its id) | The root business unit and its default team are each one pair, "matched as the root business unit", under *Automatic* and *Id only* too; their names aren't compared, and *Good to know* says so |
+| **Save snapshot** of a table whose records hold several long texts (together over 16,777,216 characters), with another table | That table fails alone ("A data snapshot can hold at most 16,777,216 characters in one record. …" under **Why**); the other is saved, and the file opens |
 | A table with a Power Pages site setting whose name suggests a secret | The data snapshot holds its value as `{"#sha256", "length"}` only; the record's page shows "(a text of *n* characters)" |
 | A Very large table, or a long read | The confirmation first, **Go back** focused |
 | Close the window during a long run | The pill, with the percentage and the time left; selecting it shows the window; leaving the page asks first |
@@ -11177,7 +11485,8 @@ The ones to look at first:
 | The maker portal's environment check | `RetrieveCurrentOrganization` |
 | A comparison: the definitions of tables, columns, keys and relationships ([11.3](#113-reading-one-side-readside)) | `RetrieveMetadataChanges` |
 | A comparison: the rows of the other component types, and the search for the other environment's components | `Microsoft.Dynamics.CRM.In` |
-| A comparison: the layer on top of each global choice | `OptionSet` |
+| A comparison: the layer on top of each managed global choice | `OptionSet` |
+| A comparison (and *Managed layers on top*): the parts that no list names, through their components, such as a step's images; the managed global choices changed there | `PropertyName='sdkmessageprocessingstepid'` (or the part's other column, [6.2](#62-step-1-from-the-chosen-solutions-or-the-whole-environment)), `msdyn_componenttype eq 9` |
 | A comparison: what plug-in steps and column mappings belong to | `sdkmessagefilters`, `entitymaps`, `workflows?` |
 | A comparison: every solution that holds each component | `_solutionid_value ne` |
 | Compare data: the table list and the counts ([12.6](#126-reading-this-environment)) | `IsValidForAdvancedFind`, `RetrieveTotalRecordCount` |
@@ -11194,7 +11503,7 @@ The [README](../README.md) covers what users meet. For developers and administra
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | "Open the environment (https://<org>.crm.dynamics.com) or its Solutions page in the maker portal (make.powerapps.com) first, ..." | The page is not on a `*.dynamics.com` address or on make.powerapps.com (or make.preview.powerapps.com); for example the install page, or an environment of a sovereign cloud | Open the environment. For other addresses, change the two host checks at the top of `environment-inspector.js`, the address pattern in `connectMaker` and `MAKER` |
-| "The maker portal has no current sign-in to this environment's data. ..." | No token for the environment in the portal's storage, or one with less than 2 minutes left; or a portal version that stores its sign-in differently | Wait for the Solutions list, or reload. If it persists, start from the environment's own page |
+| "The maker portal has no current sign-in to this environment's data. ..." | No token for the environment in the portal's storage, or one with less than 2 minutes left; or none for the account the portal's own application marks active (just after switching accounts, before the portal asked for one); or a portal version that stores its sign-in differently | Wait for the Solutions list, or reload. If it persists, start from the environment's own page |
 | "This browser holds the maker portal sign-in of more than one account ..." | Two accounts signed in, none marked active | Sign out of one, or use another browser profile |
 | "Environment Inspector could not start: ..." | The link was cut when it was saved (base64 decoding fails), or a browser without `DecompressionStream` | Install the favourite again from the install page; use a current Edge |
 | "This page does not allow Environment Inspector to run." | The page forbids `eval` and `blob:` scripts ([14.3](#143-eval-blob-and-the-pages-script-policy)) | Start from another page of the environment, or paste `environment-inspector.min.js` into the console ([17.4](#174-running-the-code-without-the-favourite)) |
@@ -11284,7 +11593,7 @@ The build writes the three built files ([chapter 14](#14-building-and-packaging)
 
 ### 18.3 Check the link size
 
-The build's last line gives the link's length, for example `bookmarklet 2.0.0: 297723 characters (697.6 KB unpacked)`.
+The build's last line gives the link's length, for example `bookmarklet 2.0.1: 302587 characters (708.5 KB unpacked)`.
 The install page's footer gives it in kilobytes. Keep it under about 2 million characters
 ([14.2](#142-the-loader-and-the-size-limit)). The file has one byte per character:
 
@@ -11355,9 +11664,9 @@ Add `dist\README.txt` (the package in short: what each file is, how to install, 
 **Releases** page, or with the GitHub CLI:
 
 ```powershell
-git tag v2.0.0
-git push origin v2.0.0
-gh release create v2.0.0 (Get-ChildItem dist).FullName --title "Environment Inspector 2.0.0" --notes-file release-notes.md
+git tag v2.0.1
+git push origin v2.0.1
+gh release create v2.0.1 (Get-ChildItem dist).FullName --title "Environment Inspector 2.0.1" --notes-file release-notes.md
 ```
 
 | File | Use |
@@ -11478,11 +11787,11 @@ wrap: copy an address from `docs/developer-guide.md` instead.
 | 29 | GET `solutioncomponents?$select=objectid,componenttype,rootcomponentbehavior&$filter=_solutionid_value eq <solution id>` | Each chosen solution, its patches and its pending upgrade, `concurrency` at a time | `readSide` | Read |
 | 30 | GET `entities`, `attributes`, `relationships`, `entitykeys` or `<entity set>` `?$select=<id>[,<name>]&$filter=solutionid eq <Active>[ and <TYPE_FILTER>]` | With *Unmanaged changes*: one per component type chosen | `readSide` | Read |
 | 31 | GET `EntityDefinitions?$select=LogicalName&$filter=LogicalName eq '...' or ...&$expand=Attributes($select=MetadataId,LogicalName,AttributeOf),Keys($select=MetadataId,LogicalName)` | When columns or keys are compared: their names, 100 tables per request | `readSide` | Read |
-| 32 | GET `RelationshipDefinitions/Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata?$select=MetadataId,SchemaName,ReferencingEntity,ReferencedEntity`, the same for `ManyToManyRelationshipMetadata` (with `Entity1LogicalName,Entity2LogicalName`), and `GlobalOptionSetDefinitions?$select=MetadataId,Name` | The names of relationships and global choices, when needed | `readSide` | Read |
+| 32 | GET `RelationshipDefinitions/Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata?$select=MetadataId,SchemaName,ReferencingEntity,ReferencedEntity`, the same for `ManyToManyRelationshipMetadata` (with `Entity1LogicalName,Entity2LogicalName`), and `GlobalOptionSetDefinitions?$select=MetadataId,Name,IsManaged` | The names of relationships and global choices, when needed; the global choices' read also serves the unmanaged changes (67), once | `readSide` | Read |
 | 33 | GET `RetrieveMetadataChanges(Query=@q)?@q=<query>`: every property of up to 10 tables, with their columns, keys and relationships | The definitions of tables and their parts, 4 requests at a time | `definitions` | Read |
 | 34 | GET `entities`, `attributes` or `entitykeys` `?$select=<id>,solutionid&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<id>',PropertyValues=[...])`, and `relationships?$select=relationshipid,name,solutionid&$filter=name eq '...' or ...` | The layer on top of tables, columns and keys (50 per request) and relationships (25 per request) | `definitions` | Read |
 | 35 | GET `GlobalOptionSetDefinitions/Microsoft.Dynamics.CRM.OptionSetMetadata` and `GlobalOptionSetDefinitions/Microsoft.Dynamics.CRM.BooleanOptionSetMetadata` | When global choices are compared | `definitions` | Read |
-| 36 | GET `msdyn_componentlayers?$select=msdyn_solutionname,msdyn_order&$filter=(msdyn_componentid eq '<id>' and msdyn_solutioncomponentname eq 'OptionSet')` | The layer on top of each global choice compared, one request per choice, `concurrency` at a time | `definitions` | Read |
+| 36 | GET `msdyn_componentlayers?$select=msdyn_solutionname,msdyn_order&$filter=(msdyn_componentid eq '<id>' and msdyn_solutioncomponentname eq 'OptionSet')` | The layer on top of each managed global choice compared (one that isn't managed has only the Active layer), one request per choice, `concurrency` at a time | `definitions` | Read |
 | 37 | GET `EntityDefinitions?$select=LogicalName,PrimaryIdAttribute,PrimaryNameAttribute,EntitySetName&$filter=...&$expand=Attributes($select=LogicalName,AttributeType,AttributeTypeName,AttributeOf,IsValidForRead,SourceType)` | The columns of each component table, and its primary name column, 40 tables per request | `columnsOf` | Read |
 | 38 | GET `<entity set>?$select=<id>&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<id>',PropertyValues=[...])[ and <TYPE_FILTER>]` | The other environment's components that are not among this side's own: whether they are here, 200 ids per request; 39 then reads those found | `definitions` | Read |
 | 39 | GET `<entity set>?$select=<id>,<columns>,solutionid&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<id>',PropertyValues=[...])[ and <TYPE_FILTER>]`, with `Prefer: odata.include-annotations="OData.Community.Display.V1.FormattedValue,Microsoft.Dynamics.CRM.lookuplogicalname"` | Every other component's row, 50 per request (fewer for large rows, `PER_REQUEST`), the other environment's components that 38 found included; the forms, views and charts of tables held with all objects by table, 20 tables per request. Sent again without a column Dataverse refuses, which is then named among the columns not compared | `definitions` | Read |
@@ -11511,6 +11820,9 @@ wrap: copy an address from `docs/developer-guide.md` instead.
 | 62 | GET `entitymaps?$select=<columns>,sourceentityname,targetentityname,solutionid,ismanaged&$filter=sourceentityname eq '<table>' or targetentityname eq '<table>' or ...`, then `attributemaps?$select=<columns>&$filter=Microsoft.Dynamics.CRM.In(PropertyName='entitymapid',PropertyValues=[...]) and solutionid eq <Active> and ismanaged eq true`; `attributemaps?$select=<columns>&$filter=solutionid eq <Active> and ismanaged eq true` when the table mappings can't be read | From the chosen solutions: the table mappings of the tables their lists name, 20 tables per request, and their column mappings, 200 table mappings per request | `scan` (`fromSolutions`) | Read |
 | 63 | GET `EntityDefinitions?$select=LogicalName&$expand=Attributes($select=MetadataId,IsManaged,SchemaName,DisplayName;$filter=MetadataId eq <id> or ...),Keys(...)`; then `entities`, `attributes` or `entitykeys` `?$select=<id>,<name>&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<id>',PropertyValues=[...]) and solutionid eq <Active>`, and `relationships?$select=relationshipid,name&$filter=Microsoft.Dynamics.CRM.In(PropertyName='name',PropertyValues=['<schema name>',...]) and solutionid eq <Active>` | From the chosen solutions: the definitions of the columns and keys a list names on a table whose definition was not read (50 per request, 4 at a time, `idDefs`; step 3b too); then the rows of the tables, columns, keys and relationships the lists name or that are on the tables they name, 200 ids or 100 names per request | `scan` (`fromSolutions`) | Read |
 | 64 | GET `msdyn_solutioncomponentsummaries?$filter=(msdyn_solutionid eq <solution id>) and (msdyn_hasactivecustomization eq 'true') and (msdyn_ismanaged eq 'true')&$select=...` | A scan from up to 20 chosen solutions: each one's own summary, asked for before the first reads, 4 at a time, read in step 2 | `scan` | Read |
+| 65 | GET `<entity set>?$select=<id>,<name columns>,<table column>,<kind column>,solutionid,_<column>_value&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<column>',PropertyValues=['<id>',...]) and ismanaged eq true`; for a listed custom control's files, the controls' names as in 60, then `webresourceset?$select=webresourceid,displayname,name,solutionid&$filter=ismanaged eq true and (startswith(name,'cc_<control name>/') or ...)` | With *Managed layers on top*: the managed parts that no list names of the components in the lists of 22 (`PART_OF`, on the columns of 59), 200 components per request; the files of the custom controls those lists name, 200 controls, then 15 names per request (not when the role can't read custom controls) | `scan` (`look`, `partReads`) | Read |
+| 66 | GET `<entity set>?$select=<id>,_<column>_value&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<column>',PropertyValues=['<id>',...])[ and <TYPE_FILTER>]`; for a listed custom control's files, the controls' names as in 60, then `webresourceset?$select=webresourceid,name&$filter=(startswith(name,'cc_<control name>/') or ...)` | Each comparison and snapshot: the parts that no list names of the components in the lists of 29 (`PART_OF`), 200 components per request; the files of the custom controls those lists name, 200 controls, then 15 names per request | `readSide` (`partReads`) | Read |
+| 67 | GET `msdyn_solutioncomponentsummaries?$filter=(msdyn_solutionid eq <Default>) and (msdyn_componenttype eq 9) and (msdyn_hasactivecustomization eq 'true') and (msdyn_ismanaged eq 'true')&$select=msdyn_objectid,msdyn_componenttype`, then 13 when it returns nothing | With *Unmanaged changes*, when global choices are compared and one of them is managed: the managed global choices changed in the environment, as a scan finds them, each confirmed by 36 | `readSide` | Read |
 
 ### A.3 Component types
 
@@ -11610,7 +11922,7 @@ The texts Environment Inspector shows, word for word, with their cause. *Italic*
 | --- | --- |
 | "Open the environment (https://<org>.crm.dynamics.com) or its Solutions page in the maker portal (make.powerapps.com) first, then click the bookmark again." | The page is neither on `*.dynamics.com` nor on the maker portal |
 | "Open an environment in the maker portal (for example its Solutions page), then click the bookmark again." | A maker portal page without an environment in its address |
-| "The maker portal has no current sign-in to this environment's data. Wait until the Solutions list has loaded (or reload the page), then click the bookmark again." | No usable token matched the environment (`connectMaker`) |
+| "The maker portal has no current sign-in to this environment's data. Wait until the Solutions list has loaded (or reload the page), then click the bookmark again." | No usable token matched the environment (`connectMaker`), or the account the portal's own application marks active has none for it (`makerAccount`: another account's token is never used) |
 | "This browser holds the maker portal sign-in of more than one account for this environment, and Environment Inspector cannot tell which one you are using. Sign out of the other account (or use a separate browser profile), reload the page, then click the bookmark again." | Several accounts have a token, none is active |
 | "The maker portal moved to another environment while Environment Inspector was starting. Click the bookmark again." | The page's environment changed during the start |
 | "Environment Inspector is still starting. Wait a moment." | A second click during the start |
@@ -11655,7 +11967,7 @@ The texts Environment Inspector shows, word for word, with their cause. *Italic*
 | "Solutions of *n* components with an unmanaged layer that are in no solution's component list: there are more than 1,000, so they were not checked: ..." | Banner details | Over `layerCheckLimit` to place |
 | "Solutions of *n* components with an unmanaged layer: they are in no solution's component list and their layers could not be read, so it is not known whether they are in the chosen solutions: ..." | Banner details | Components that could not be placed |
 | "*n* components flagged only by the solution summary could not be confirmed, because their layers could not be read: ..." | Banner details | Summary-only components not confirmed |
-| "Managed layers on top, *part*: *error*" | Banner details | A part of step 3b could not be read: "the component list of *unique name*", a type in the plural ("web resources", "processes"), "forms of tables held with all objects" (or views, charts), "the definitions of tables, columns, keys and relationships", "tables", "columns", "keys" or "relationships". The candidates of the other parts are still listed |
+| "Managed layers on top, *part*: *error*" | Banner details | A part of step 3b could not be read: "the component list of *unique name*", the parts that no list names of a type ("plug-in step images of plug-in steps", "web resources of custom controls"), a type in the plural ("web resources", "processes"), "forms of tables held with all objects" (or views, charts), "the definitions of tables, columns, keys and relationships", "tables", "columns", "keys" or "relationships". The candidates of the other parts are still listed |
 | "Managed layers on top: *error*" | Banner details | An error in step 3b that no part caught; the candidates found until then are still listed |
 | "*n* possible managed layers on top could not be confirmed, because their layers could not be read: ..." | Banner details | Candidate managed layers on top whose layers could not be read; they are not listed |
 | "Not checked: *types*. Your security role can't read these types (*privileges*), so they were skipped. Everything else was checked." | Grey banner | HTTP 403 `CheckPrivilege` on a type, except the image configurations refused with 0x80040256; without the last sentence when such a refusal was skipped. From the chosen solutions, only the types read for them |
@@ -11745,7 +12057,7 @@ The texts Environment Inspector shows, word for word, with their cause. *Italic*
 | "This file isn't a snapshot: it couldn't be unpacked." / "This file isn't a snapshot: it isn't valid JSON." / "This file isn't a snapshot saved by Environment Inspector." / "This file is too large to be a snapshot." | The file chosen isn't a snapshot (`readSnapshot`), or its saved time (`takenOn`) isn't a date |
 | "This snapshot was saved by a newer version of Environment Inspector. Install the new bookmark, then try again." | Its format version is newer than this version's (`SNAP_V`) |
 | "This is a data snapshot. Open it under Compare data." with **Open it there** | A data snapshot opened under *Compare environments* (`snapshotKind`); **Open it there** opens it under *Compare data* |
-| "Reading this environment: *part*…", "Comparing…", "Saving the file…" | The progress line of a comparison or a snapshot, with the time since it started ([11.3](#113-reading-one-side-readside)) |
+| "Reading this environment: *part*…" (for example "Reading this environment: the parts of their components…"), "Comparing…", "Saving the file…" | The progress line of a comparison or a snapshot, with the time since it started ([11.3](#113-reading-one-side-readside)) |
 | "Saved *file* (*size*, *n* components). In the other environment, choose Compare environments, then open it under Compare with." | **Save snapshot** finished (the size in KB, MB or GB, `fileSize`); with "; *n* parts couldn't be read" (amber) when some reads failed |
 | "This snapshot is too large to save. Choose fewer solutions or object types, or turn off Unmanaged changes." | The side read can't be written as one text (`snapshotBlob`) |
 | "Comparing environments", "Saving a snapshot…", then "The comparison didn't finish" / "The snapshot wasn't saved" | The title while a comparison or a snapshot runs (E0, [11.6](#116-running-a-comparison)), and when it failed |
@@ -11774,25 +12086,28 @@ The texts Environment Inspector shows, word for word, with their cause. *Italic*
 | "Unmanaged layer in *Dev*", "Unmanaged layer in *Test*", "Unmanaged layer in both" | The teal tag on a line |
 | "Layers"; "Solution layers of *name* in *environment* (new tab)"; "Can't be opened from here", "Can't be opened from here: the snapshot doesn't hold its environment's address"; "Not in the snapshot of *environment*" | A line's links in each lane |
 | "Nothing matches the search", "None here", "No differences in *list*"; with the Filter on, "No component matches these filters · Clear filters" ("this filter · Clear filter") or "None here with this filter · Clear filter"; "*n* components are the same · Show them" ("Hide them", "· *k* match the search"); "Show *n* more" / "Show 500 more (*n* not shown)"; "8 components shown" | A list's empty states, its same components, a group with more lines, the announcement after a tab, the Filter or a search |
-| "Couldn't read in *environment*: *parts*. Their differences may be missing; the components it concerns are under Couldn't compare. Compare again in a moment." | Amber note on the overview, with **Details**: a read of this environment failed |
+| "Couldn't read in *environment*: *parts*. Their differences may be missing; the components it concerns are under Couldn't compare. Compare again in a moment." | Amber note on the overview, with **Details**: a read of this environment failed. *parts* can be "global choices" (the unmanaged changes' global choices) and "the plug-in step images of plug-in steps" (the parts that no list names, of a type) |
 | "The snapshot of *environment* couldn't read: *parts*. Their differences may be missing. Save a new snapshot there." | Amber note, with **Details**: reads had failed when the snapshot was saved |
 | "Couldn't read which solutions hold each component in *environment*. The layers of solutions that aren't compared aren't compared, and an unmanaged change's Solution may be empty. Compare again in a moment." ("The snapshot of *environment* couldn't read which solutions hold its components. ... Save a new snapshot there.") | Amber note, with **Details**: request 42 failed, here or when the snapshot was saved |
 | "The snapshot of *environment* is *n* days old. Save a new one there for an up-to-date comparison." | Amber note: a snapshot more than 7 days old |
 | "The snapshot of *environment* was saved by an earlier version. It doesn't keep the solutions that hold its components, the layer on top of its global choices, the workflows behind plug-in steps, or some names. Save a new one there for the most complete results." (with ", so *n* components couldn't be matched for certain" before the first period after "names") | *Good to know*: a snapshot without `nameCols` ([11.4](#114-snapshot-files)) |
 | "The snapshot of *environment* doesn't say which solutions hold each component. It was saved by an earlier version, so the layers of solutions that aren't compared are compared only on top. Save a new one there to compare them all." | *Good to know*: a snapshot with `nameCols` but without `holders` |
-| "*n* components couldn't be matched for certain: their ids differ, and more than one looks the same. They are under Couldn't compare." | *Good to know*: name keys that point to more than one component ([11.6](#116-running-a-comparison)) |
+| "*n* components couldn't be matched for certain: their ids differ, and more than one looks the same. They are under Couldn't compare." | *Good to know*: name keys that point to more than one component ([11.6](#116-running-a-comparison)); it counts only the components left unmatched, one side each |
+| "*n* components point to another that can't be matched for certain: more than one has its name. They are under Couldn't compare." ("1 component points to … It is under Couldn't compare.") | *Good to know*: components in both environments with a lookup to a name that more than one component has on a side (`refs`, [11.6](#116-running-a-comparison)) |
+| "It points to *name*, which can't be matched for certain (more than one *type* in *environment* has that name)" ("… in *environment* and in *environment* …") | The reason of such a component (`unsureWhy`): its list line, the CSV's *What differs*, the JSON's `why`, and its page's note "Couldn't compare: …". *type* is the type of what it points to in lower case (*form*, *process*, *view*, *plug-in step*; `refIndex`) |
+| "Not compared: *n* components of *environment*. The snapshot of *environment* was saved by an earlier version, which doesn't read the parts that no component list names (such as plug-in step images) or the global choices changed outside the compared solutions. Save a new one there to compare them." ("… to compare it.") | *Good to know*, with a snapshot saved by version 2.0.0: this environment's components left out (`leftOut`, [11.6](#116-running-a-comparison)) |
 | "Labels are compared in the languages both environments have. Only in one of them: *language codes*." / "The two environments have no language in common, so labels aren't compared." | *Good to know*: the environments' languages differ, or don't overlap |
 | "Not compared: *n* columns that Dataverse lists but doesn't return. There is nothing in them to compare." | *Good to know*, with **Details**: "*environment*: *type*: the column *name*, which Dataverse doesn't return" |
 | "Not compared: *types*. Your security role can't read these types (*privileges*)." | *Good to know*, as for a scan |
-| "*part*: *reason*", for example "Unmanaged changes, web resources: ...", "The layers on top of *n* global choices: ...", "The tables of plug-in steps: ...", "The table mappings of column mappings: ...", "The workflows of plug-in steps: ...", "The solutions that hold each component: ..." (which has a note of its own) | The **Details** of a failed read ([11.3](#113-reading-one-side-readside)) |
+| "*part*: *reason*", for example "Unmanaged changes, web resources: ...", "Unmanaged changes, global choices: ..." (*reason* can be "the solution summary returned nothing although it should list the customized components"), "The plug-in step images of plug-in steps: ...", "The layers on top of *n* global choices: ...", "The tables of plug-in steps: ...", "The table mappings of column mappings: ...", "The workflows of plug-in steps: ...", "The solutions that hold each component: ..." (which has a note of its own) | The **Details** of a failed read ([11.3](#113-reading-one-side-readside)) |
 | "Changed: *properties*" ("Changed: columns (JSON), columns") and the other words of `cvDetail` | The *What differs* column of the CSV export, with the names a component's page gives (`cmpPropLabel(k, f.kind)`) |
 | "What differs", "Layers", "JSON"; "*status*, Main form · Project" | A component's page: its tabs, its title's label and grey text |
 | "This environment", "Snapshot · 1 day old" (`snapLine`); the tooltip "*environment*", its address, "Saved today at 3:13 a.m." (`savedLine`) and the file's name; "Solution layers in *Dev*", "Solution layers in *Test*", off with "Not in *environment*" or "Can't be opened from here" | A component's lane heads; their descriptions hold the tooltip's lines after the name |
 | "Where it is"; "Solutions": each solution with its version, "unmanaged", "Not in *Test*", "Not known", "Other solutions not known", "No solution: made in *Dev* itself", "None of the compared solutions"; "Layer on top": "Unmanaged layer" over *solution version* (a managed component with the Active layer on top, also changed through an unmanaged solution), "Unmanaged: made in *Dev*" (a component made there: `madeHere`), or the solution on top; "Not in *environment*", "Not in the snapshot, which holds only its solutions and its own unmanaged changes", "Couldn't be read", "Couldn't be read in *environment*", "Not compared: it couldn't be read in *environment*", "Couldn't be matched for certain" | A component's *Where it is* |
 | "An unmanaged layer is on top in *environment*: these values were changed in that environment itself. Its solution layers there show the change." ("in both environments", "each environment", "Their solution layers") | The teal note on a component with an unmanaged layer on top |
 | "**The same solution is on top in both: *solution version*, with no unmanaged layer.** Two definitions can still differ when another solution's layer underneath differs (forms, site maps, apps and choices combine their layers), when the same version number was imported again with other content, or when something was set once, when the component was first made in each environment (such as how its schema name is capitalized). Its layers in each environment show which layer sets each value." | The note on a component that differs with the same solution and version on top in both and no unmanaged layer |
-| "**Layers differ**: *what*", "**Couldn't compare**: *why*", "**The same, apart from values set per environment**: *properties*" | The note on a component of another status |
-| "*n* properties differ"; "*k* lines differ · XML laid out, several attributes one per line" (or "*k* lines differ; a part with too many changes isn't lined up (*n* lines in *environment*, *m* in *environment*)", "A part with too many changes isn't lined up (…)", "Too many changes to line them up (…)"); a property's name in words and Dataverse's name ("Form type" over `type`), the two in its tooltip on two lines (`propHead`); a display label as its text ("Customer tier", "(empty)", "English (1033): … · French (1036): …", `labelText`); a choice value in words ("Active", "Main form", "Public", "Post-operation", "English", `cmpValueWord`) with the tooltip "Stored as *n*", also for a component in one environment only; "Show the differences", named "Show the differences in *property*" with the property's name in words; "Too large to compare here (*n* characters). Copy it to compare it in another tool."; "Show the *n* properties that are the same" / "Hide …", "The same in both · *n* properties"; "*n* values are set per environment, so they aren't counted" / "Hide the *n* values set per environment", "Set per environment, not counted" | A component's *What differs* |
+| "**Layers differ**: *what*", "**Couldn't compare**: *why*", "**The same, apart from values set per environment**: *properties*" | The note on a component of another status; *why* can be "*parts* of *components* couldn't be read: *reason*" (a part read for the other side, whose type couldn't be read here, "the plug-in step images of plug-in steps couldn't be read: …") |
+| "*n* properties differ"; "*n* properties couldn't be compared" ("1 property couldn't be compared": a lookup to a name that more than one component has, the grey dashed question mark between the values); "*k* lines differ · XML laid out, several attributes one per line" (or "*k* lines differ; a part with too many changes isn't lined up (*n* lines in *environment*, *m* in *environment*)", "A part with too many changes isn't lined up (…)", "Too many changes to line them up (…)"); a property's name in words and Dataverse's name ("Form type" over `type`), the two in its tooltip on two lines (`propHead`); a display label as its text ("Customer tier", "(empty)", "English (1033): … · French (1036): …", `labelText`); a choice value in words ("Active", "Main form", "Public", "Post-operation", "English", `cmpValueWord`) with the tooltip "Stored as *n*", also for a component in one environment only; "Show the differences", named "Show the differences in *property*" with the property's name in words; "Too large to compare here (*n* characters). Copy it to compare it in another tool."; "Show the *n* properties that are the same" / "Hide …", "The same in both · *n* properties"; "*n* values are set per environment, so they aren't counted" / "Hide the *n* values set per environment", "Set per environment, not counted" | A component's *What differs* |
 | "Its definition in *environment* · *n* properties" | A component in one environment only |
 | "Reading the layers in *environment*…"; "The snapshot keeps the layer on top only: *layer*." (*layer*: the teal "Unmanaged layer", "the Active layer (Unmanaged: made in *Test*)" for a component made there, or the solution and version) with "See all its layers in *Test*" / "Not in the snapshot." / "This component's layers can't be read here." / "Not in this environment." | The Layers tab of a component |
 | "Environment", "As compared", "As stored" | The JSON tab of a component |
@@ -11835,15 +12150,17 @@ The texts Environment Inspector shows, word for word, with their cause. *Italic*
 | "On the maker portal, the sign-in can end during a long read. For large tables, start Environment Inspector from a page of the environment." | In that confirmation, on the maker portal, otherwise, for a read estimated at 20 minutes or more |
 | "A data snapshot can hold at most 25,000,000 records. Save the largest tables in another snapshot." | **Save snapshot** with more records than `DATA_LIMITS.lines` |
 | "Too many tables for one data snapshot. Save them in two or more snapshots." | **Save snapshot** of more than 2,000 tables, or with a header too long; nothing is read |
-| "A data snapshot can hold at most 20 GB of records. Save the largest tables in another snapshot." | The reason of a table that would take a data snapshot past 20 GB unpacked; it fails alone |
+| "A data snapshot can hold at most 20 GB of records. Save the largest tables in another snapshot." | The reason of a table that would take a data snapshot past 20 GB unpacked; it fails alone, and **Save snapshot** says it under **Why** ("*table* couldn't be saved.") |
+| "A data snapshot can hold at most 16,777,216 characters in one record. Leave this table's long text columns out in its settings." | The reason of a table with a record longer than a data snapshot's line (`DATA_TOO_LONG`, [12.7](#127-data-snapshot-files)); it fails alone, and **Save snapshot** says it under **Why** ("Essay couldn't be saved.") |
 | "Comparing data" with "*n* of *m* tables done" / "Saving a data snapshot…", then "The comparison didn't finish" / "The snapshot wasn't saved" | The title while a data run lasts (D0), and when it failed |
 | "Reading the table definitions…", "Reading the snapshot of *environment*: *table*…", "Reading this environment: *table*, *n* of about *m* records, about *k* min left…" (", less than a minute left"; "*table*, *n* records…" for a table whose size isn't known), "Comparing: *table*…", "Comparing…", "Finding the differences in the snapshot: *table*…", "Writing the file…" | The step line of a data run, with its percentage and "· *m*:*ss*" ([12.13](#1213-running-a-comparison)); the time left once the read has gone on for 15 seconds with more than a minute to go |
 | "A page couldn't be read…" with "· trying again in *n* s" | The step line: a page of records that still failed after the request layer's retries waits 30 seconds to be tried again (twice at most, [12.6](#126-reading-this-environment)), and the step has not moved for 3 seconds |
 | "This environment", "Reading now", "*n* tables · about *m* records" ("No table to read"); "Data snapshot · 1 day old", "Saved Nov 16 at 8:42 a.m.", "*n* tables · *m* records" | The lane heads while a data run lasts; their tooltips hold the name and the first two lines whole, then the address and the file's name, and last the third line with what it counts ("*n* tables · about *m* records: the tables to read here, and this environment's count of their records", `d0Lanes`); their descriptions only the address, the file's name and that last line |
 | "Waiting", "Reading the snapshot", "Reading here: *n* of about *m* records" ("Reading here: *n* records" when the size isn't known), "Read here: *n* records", "Comparing…", "Finding the differences…"; "about *n*" (Dataverse's estimate), "Not read", "Not in *environment*" in a lane; "Opens once it is compared", "Its full reason shows when the comparison ends", "*table* opens once it is compared."; for screen readers only, the connector's words "not read yet", "being read", then "not compared yet" and "being compared" (`D0_CX`) | A table's row on D0 while the run lasts (`d0RowHtml`, `D0_SOON`, `D0_LATER`); "Writing the file…" while a data snapshot is saved (`liveText`) |
 | "Comparing data · *n*%" or "Saving a data snapshot · *n*%", with " · about *k* min left" once the step line says it; then "Comparison finished", "Comparison stopped", "The comparison didn't finish", "Snapshot saved" or "The snapshot wasn't saved", with "Select to see the results", "Select to see why" or "Select to open the window" | The pill, with the window closed during a data run (`syncMini`) |
-| "Saved *file* (*size*, *n* tables, *m* records). It holds these records' values: keep it as you keep exports of your data. In the other environment, choose Compare data, then open it under Compare with." | **Save snapshot** finished (the size in KB, MB or GB, `fileSize`); before "It holds", amber, " *table* couldn't be read." (" *table* and *table* couldn't be read.", " *n* tables couldn't be read." for more) when some couldn't be read, the reasons in a fold right under that sentence, "Why" (one table) or "Why, for each", each item the table's name in bold and its full reason ("Dataverse refused to read it (HTTP 400):"), Dataverse's message on its own quieter lines (`toast`'s `more`), the rest of the toast after it under a line, and " *table* returned exactly 5,000 records, where some virtual tables stop: the snapshot may not hold them all."; and " *table* was read with *n* records twice; each is saved once." |
+| "Saved *file* (*size*, *n* tables, *m* records). It holds these records' values: keep it as you keep exports of your data. In the other environment, choose Compare data, then open it under Compare with." | **Save snapshot** finished (the size in KB, MB or GB, `fileSize`); before "It holds", amber, " *table* couldn't be read." (" *table* and *table* couldn't be read.", " *n* tables couldn't be read." for more) when some couldn't be read, then " *table* couldn't be saved." (the same forms) when some were read but are past a data snapshot's limits (`atDataLimit`), the reasons in a fold right under those sentences, in the same order, "Why" (one table) or "Why, for each", each item the table's name in bold and its full reason ("Dataverse refused to read it (HTTP 400):"), Dataverse's message on its own quieter lines (`toast`'s `more`), the rest of the toast after it under a line, and " *table* returned exactly 5,000 records, where some virtual tables stop: the snapshot may not hold them all."; and " *table* was read with *n* records twice; each is saved once." |
 | "Couldn't read the chosen tables", then "None of the chosen tables could be read: *table* (*reason*), ...." / "The chosen tables couldn't be found in this environment: ..." | **Save snapshot** read no table, so nothing was saved (title "The snapshot wasn't saved"); no **Details**, and **Try again** only when a reason can pass |
+| "Couldn't save the chosen tables", then "None of the chosen tables could be saved: *table* (*reason*), ...." / "None of the chosen tables could be saved. Couldn't be read: *table* (*reason*). Couldn't be saved: *table* (*reason*)." | **Save snapshot** saved no table, as those read are past a data snapshot's limits (`atDataLimit`), and any other couldn't be read (title "The snapshot wasn't saved"); no **Details**, and **Try again** only when a reason can pass |
 | "Stopped: the snapshot wasn't saved." / "Comparison stopped." | **Stop** during a data snapshot, or during a comparison before any table was compared |
 | "Stopped to protect the browser: this tab was close to running out of memory. The snapshot wasn't saved. Save fewer or smaller tables at a time." ("... Compare fewer or smaller tables at a time." for a comparison) | The memory guard stopped a data run before a table was compared (`dataHeapCheck`, [12.12](#1212-memory-dataheapcheck)); the warning stays |
 | "Couldn't read the data snapshot", with the file's message, for example "This data snapshot is incomplete: the file ends early. Save it again there." | The results of a comparison whose data snapshot turned out not to be valid when its records were read |
@@ -11897,7 +12214,7 @@ The texts Environment Inspector shows, word for word, with their cause. *Italic*
 | "Excel (CSV)" ("Every difference, one line per value" on the overview, "The records listed, with both values of each column that differs among them" on a table's page ("... of the first six columns (none differs among them)"; "The records listed and the same ones shown, ..." while *Show them* is open), ". Excel shows the first 1,048,576 lines only." past that), "Full details (JSON)" ("The whole comparison"), "Data snapshot of this environment" ("As read for this comparison, to compare with later", or, off, "Not for very large tables: use Save snapshot", "Not for tables whose size wasn't known: use Save snapshot"); on a table's records "The records listed and the same ones shown", "Excel (CSV), every compared column" ("The records listed, with both values of every compared column") and "Excel (CSV), every record" ("Every record of the table, the same ones too", ", as the search and the column keep them"; "Every record listed for the table (the same ones are counted only)") | The **Export** menu of a data comparison ([12.16](#1216-the-exports-of-a-data-comparison)) |
 | "Exported the *n* differing records listed for *table*; *m* more were counted only." | An export of a counted table that lists only part of its records |
 | "Another export is being made: this one follows when it is done." | A data comparison's export asked for while another is being made (`exportOnce`, `info`): it is made next, with what it held when it was asked for |
-| "Saved *file* (*size*, *n* tables, *m* records). It holds these records' values: keep it as you keep exports of your data." / "No table was read in full here, so there is nothing to save." | *Data snapshot of this environment* |
+| "Saved *file* (*size*, *n* tables, *m* records). It holds these records' values: keep it as you keep exports of your data." / "No table was read in full here, so there is nothing to save." / "*table*: A data snapshot can hold at most 16,777,216 characters in one record. …" (amber; nothing saved) | *Data snapshot of this environment* |
 
 **Deleting:**
 

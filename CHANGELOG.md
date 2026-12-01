@@ -1,5 +1,93 @@
 # Changes
 
+## 2.0.1 (December 2026)
+
+A release of fixes: the account Environment Inspector uses on the maker portal; the parts that no component list names,
+in *Managed layers on top* and *Compare environments*; global choices and lookups in *Compare environments*; and data
+snapshots, matching and very large tables in *Compare data*.
+
+**On the maker portal (every tab)**
+
+* **Only the account the maker portal is using.** After switching accounts in the maker portal, Environment Inspector
+  could start with the sign-in that the previous account had left for the environment, and read, or delete, as that
+  account. It now uses only the account that the portal itself marks active; an account that another application on
+  the page marks active doesn't count. While the portal's account has no sign-in to the environment yet (right after
+  switching, before the Solutions list has loaded), it says "The maker portal has no current sign-in to this
+  environment's data. …" and sends the environment nothing. With no account marked active, it is as before: the one
+  account signed in is used, and with several it refuses to start.
+
+**Unmanaged layers**
+
+* **Managed layers on top finds the parts that no component list names.** A plug-in step's images, an assembly's
+  plug-in types, a field security profile's field permissions, a duplicate detection rule's conditions, the items of an
+  SLA, a routing rule, a record creation rule or a mobile offline profile, and a custom control's files have (almost)
+  no row of their own in a component list. When another managed solution's layer covered such a part of a component
+  your solution lists, the option missed it, and said nothing. It now reads them through the component they belong to,
+  as the scan already did for unmanaged layers, and lists those their layers confirm. A read of them that fails
+  makes the list incomplete and is named ("Managed layers on top, plug-in step images of plug-in steps: …"). This costs
+  one request per kind of part for every 200 listed components (a listed custom control: one for its name and one for
+  its files) and one layer read for each part found; a scan without the option sends the same requests as before.
+
+**Compare environments**
+
+* **Unmanaged changes includes global choices.** A global choice changed or made outside the compared solutions was
+  left out: it has no row of its own for the search of unmanaged changes. Now one that isn't managed (made in the
+  environment, its only layer the unmanaged one) is found through its definition, and a managed one with an unmanaged
+  layer on top through the solution summary, as a scan finds it, confirmed by its layers. A failed read is named
+  ("Unmanaged changes, global choices: …"), and the global choices are then *Couldn't compare*, not missing. This costs
+  one request for the global choices' definitions (shared with their names), and, when one is managed, one for the
+  summary (and one to check it, when it answers nothing).
+* **The parts that no component list names are compared**, held by the solutions of the component they belong to: a
+  plug-in step's image with its step's solutions, for example. Before, such a part was left out, with no message. A
+  failed read is named ("The plug-in step images of plug-in steps: …"), and those parts are *Couldn't compare*. When
+  it is the custom controls' names that can't be read (or your security role can't read custom controls), only the
+  controls' files, the web resources named `cc_<control>/…`, are *Couldn't compare*: any other web resource on one side
+  only is still *Only in* that side, here and with a snapshot saved so. This costs one request per kind of part for
+  every 200 listed components.
+* **A snapshot saved by 2.0.0** opens and is compared as before: this environment's parts and global choices that it
+  couldn't have read are left out, rather than shown as *Only in* this environment, and *Good to know* counts them
+  ("Not compared: 3 components of Contoso Dev. The snapshot of Contoso Test was saved by an earlier version, …"). Save
+  a new snapshot there to compare them.
+* **Lookups are compared through the components they point to.** A lookup was compared by the name of what it points
+  to, so a plug-in step image moved to the other of two plug-in steps with the same name was *Same*. Now a lookup to a
+  component the comparison matched goes through that match, whatever its name: two steps with the same name stay two,
+  and a renamed step is still the same one. Any other lookup is compared by the name of what it points to only when no
+  other component of its kind on that side has the name. When one has, the component is *Couldn't compare* (with
+  nothing else different), and says why ("It points to Process update, which can't be matched for certain (more than
+  one plug-in step in Contoso Dev has that name)"), naming them by their type (*form*, *process*, *view*), whatever
+  kind of form or process comes first (a dashboard, a cloud flow); its page lists the lookup under *1 property couldn't
+  be compared*, and *Good to know* counts it. A step image's step is named *Plug-in step*: its line reads *Plug-in step
+  differs*. No request is added.
+
+**Compare data**
+
+* **Save snapshot never saves a file it can't open.** A record whose long texts, each kept whole (under 1,000,000
+  characters), together passed what one line of a data snapshot holds (16,777,216 characters) was saved, and the file
+  was then refused when opened ("a line is too long"). Now that table fails alone, with why and what to do ("A data
+  snapshot can hold at most 16,777,216 characters in one record. Leave this table's long text columns out in its
+  settings."), and the other tables are saved. **Data snapshot of this environment** saves nothing then, and its
+  message names the table.
+* **A table that was read but couldn't be saved is said apart from those that couldn't be read**: one with such a
+  record, or one past the 20 GB or 25,000,000 records a data snapshot holds. The message at the end says "Essay couldn't
+  be saved." where it said "couldn't be read", and both when both happen ("Denied couldn't be read. Essay couldn't be
+  saved."). When no table could be saved, the window says *Couldn't save the chosen tables* and "None of the chosen
+  tables could be saved: Essay (…)." (with both kinds, "None of the chosen tables could be saved. Couldn't be read: …
+  Couldn't be saved: …"); **Try again** comes only when a table couldn't be read for a reason that can pass, as
+  before, never for a table too large to save.
+* **Records matched by several columns, or by their name in place of a key, are never taken for others.** A text
+  holding the control characters U+0001 or U+0002 could make two different records' match values the same, and pair
+  them.
+* **The root business unit and its default team with the same id in both environments** (a copy of an environment
+  keeps it) were matched by their id under *Automatic* and *Id only*, so their names, each environment's own, were
+  compared, and the pair showed as *Different*. They are now matched as the root whatever the matching, as with *Name*:
+  their names aren't compared, and *Good to know* says so.
+* **A very large (counted) table's numbers no longer depend on how many records it lists.** Past the 50,000 records
+  listed, a pair whose fingerprints differed only in a lookup they can't settle (a currency whose code the snapshot
+  couldn't read; a user, team or business unit without its name in one environment; a lookup by name without a name)
+  was counted *Different*. It is now compared in full, as in a table kept whole.
+
+None of the fixes of *Compare data* adds a request.
+
 ## 2.0.0 (November 2026)
 
 Unmanaged Layer Scanner is now Environment Inspector, with two new tools: *Compare environments* and *Compare data*.

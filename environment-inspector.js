@@ -47,12 +47,13 @@
   // sign-in (an access token) in this browser's local storage and renews it while the portal is used. Environment
   // Inspector borrows that token for this one environment only: it reads it for each request, sends it only to that
   // environment's address, and never stores, shows or exports it.
+  // (app: the application the token was issued to, MSAL's clientId, which its key names too, after "|accesstoken|")
   function accessTokenEntries() {
     const out = []
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || ''
       if (!/\|accesstoken\|/i.test(k)) continue
-      try { const e = JSON.parse(localStorage.getItem(k)); if (e && e.secret && String(e.credentialType).toLowerCase() === 'accesstoken') out.push(e) } catch { }
+      try { const e = JSON.parse(localStorage.getItem(k)); if (e && e.secret && String(e.credentialType).toLowerCase() === 'accesstoken') out.push(Object.assign(e, { app: String(e.clientId || /\|accesstoken\|([^|]*)/i.exec(k)[1]).toLowerCase() })) } catch { }
     }
     return out
   }
@@ -63,17 +64,26 @@
     for (const e of accessTokenEntries()) if (String(e.homeAccountId) === account && scopesOf(e).some((t) => t.startsWith(`https://${host}/`)) && (!best || Number(e.expiresOn) > Number(best.expiresOn))) best = e
     return best && { token: best.secret, secondsLeft: Number(best.expiresOn) - Math.floor(Date.now() / 1000) }
   }
-  // The account the maker portal is using for a host: the only account with a token for it, or MSAL's active account.
-  // { account, ambiguous }: ambiguous when several accounts have one and none is marked active.
+  // The account the maker portal is using for a host: the one its own application marks active (MSAL's active-account
+  // entry whose key names the application of the portal's tokens for the host; another application's entry never
+  // counts), even when that account has no token for the host: nothing is then sent, and a token that another account
+  // left there (one used before switching accounts) is never used. With none marked active, the only account with a
+  // token for the host. { account, ambiguous }: ambiguous when several accounts have one and none is marked active (or
+  // the portal's applications mark different ones).
   function makerAccount(host) {
-    const accounts = [...new Set(accessTokenEntries().filter((e) => scopesOf(e).some((t) => t.startsWith(`https://${host}/`))).map((e) => String(e.homeAccountId)))]
-    if (accounts.length <= 1) return { account: accounts[0] || '', ambiguous: false }
+    const held = accessTokenEntries().filter((e) => scopesOf(e).some((t) => t.startsWith(`https://${host}/`)))
+    const accounts = [...new Set(held.map((e) => String(e.homeAccountId)))], apps = new Set(held.map((e) => e.app).filter(Boolean)), mine = new Set(), others = new Set()
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || ''
       if (!/active-account/i.test(k)) continue
-      try { const a = JSON.parse(localStorage.getItem(k)); if (a && accounts.includes(String(a.homeAccountId))) return { account: String(a.homeAccountId), ambiguous: false } } catch { }
+      try { const a = JSON.parse(localStorage.getItem(k)); if (a && a.homeAccountId) (k.toLowerCase().split(/[.|]/).some((p) => apps.has(p)) ? mine : others).add(String(a.homeAccountId)) } catch { }
     }
-    return { account: accounts[0], ambiguous: true }
+    if (mine.size === 1) return { account: [...mine][0], ambiguous: false }
+    // (tokens that name no application, unlike MSAL's own: an active-account entry can't be told to be the portal's, so
+    // it never picks an account; but an account it names that has no token for the host is taken, so that nothing is sent)
+    const stray = !apps.size && [...others].find((x) => !accounts.includes(x))
+    if (stray) return { account: stray, ambiguous: false }
+    return { account: accounts[0] || '', ambiguous: mine.size > 1 || accounts.length > 1 }
   }
   // The environment's Dataverse address: every address the portal holds a token for is asked for its environment id,
   // and only the one whose id is the id in the page address is used (the browser can hold tokens for several).
@@ -87,7 +97,7 @@
     for (const host of [...hosts].sort((a, b) => (last.get(b) || 0) - (last.get(a) || 0))) {
       const { account, ambiguous } = makerAccount(host)
       const t = makerToken(host, account)
-      if (!t || t.secondsLeft < 120) continue
+      if (!t || t.secondsLeft < 120) continue   // (no token of the account the portal is using, or one about to end: nothing is sent there)
       try {
         const r = await fetch(`https://${host}/api/data/v9.2/RetrieveCurrentOrganization(AccessType=Microsoft.Dynamics.CRM.EndpointAccessType'Default')`,
           { credentials: 'omit', redirect: 'manual', headers: { Accept: 'application/json', Authorization: 'Bearer ' + t.token }, signal: AbortSignal.timeout(30000) })
@@ -414,6 +424,44 @@
   }
 
   // ------------------------------------------------------------------ scan
+  // The parts that no component list names, through the listed component they belong to: PART_OF (a step's images, an
+  // assembly's plug-in types, a profile's field permissions and the others; 200 components a request), and a listed
+  // custom control's files (cc_<control name>/…: the controls' names, 200 a request, then their files, 15 controls a
+  // request). One traversal for the scan from the chosen solutions (step 1S: the rows whose top layer is unmanaged), its
+  // managed layers on top (step 3b) and Compare environments, each reading a type its own way.
+  // byCode: type -> the ids listed. spec(code): how a type's rows are read ({ set, sel, extra }), or null when it isn't.
+  // where: the rows wanted ('' for every row). found(code, row, parent, spec): each row, with the key of the listed
+  // component it belongs to (`<type>|<id>`; '' unless parents). control: the custom control table ({ set, pk }), when the
+  // controls' files are wanted. everyFile: when the controls' names can't be read, every control's file is read instead
+  // (step 1S places them by their layers); otherwise the read fails, and the caller names it (partCode 66: the error is
+  // the custom controls').
+  // Returns the reads, each { code, parent (the type it goes through), n (the listed components it covers), go }, for the
+  // caller to run, count and guard.
+  function partReads(byCode, { spec, where = '', parents = false, found, control = null, everyFile = false }) {
+    const jobs = []
+    for (const [code, parent, col] of PART_OF) {
+      const s = byCode.has(parent) && spec(code), pcol = `_${col}_value`
+      if (s) for (const ch of chunks([...byCode.get(parent)], 200)) jobs.push({ code, parent, n: ch.length, go: async () => {
+        for (const r of await getAll(`${s.set}?$select=${s.sel}${parents ? `,${pcol}` : ''}&$filter=${inList(col, ch)}${where ? ` and ${where}` : ''}${s.extra}`)) found(code, r, parents ? `${parent}|${lc(r[pcol])}` : '', s)
+      } })
+    }
+    const controls = [...(byCode.get(66) || [])], w = control && controls.length && spec(61)
+    if (w) jobs.push({ code: 61, parent: 66, n: controls.length, go: async () => {
+      let names = null   // each control's name -> its id
+      if (control.set && control.pk) {
+        try { names = new Map(); for (const ch of chunks(controls, 200)) for (const c of await getAll(`${control.set}?$select=${control.pk},name&$filter=${inList(control.pk, ch)}`)) if (c.name) names.set(String(c.name), lc(c[control.pk])) }
+        catch (e) { if (e instanceof SessionError) throw e; if (!everyFile) throw Object.assign(e, { partCode: 66 }); names = null }
+      } else if (!everyFile) throw new Error("the custom controls can't be read")
+      await pool(names ? chunks([...names.keys()], 15) : [null], CONFIG.concurrency, async (ch) => {
+        const f = ch ? `(${ch.map((n) => `startswith(name,'cc_${encodeURIComponent(n.replace(/'/g, "''"))}/')`).join(' or ')})` : "(startswith(name,'cc_'))"
+        // (a file belongs to the control whose name starts its own: cc_<control name>/…)
+        const owner = (file) => { const t = lc(file); let best = ''; for (const n of ch || []) if (t.startsWith(`cc_${lc(n)}/`) && n.length > best.length) best = n; return best ? `66|${names.get(best)}` : '' }
+        for (const r of await getAll(`${w.set}?$select=${w.sel}&$filter=${where ? `${where}${w.extra} and ${f}` : `${f}${w.extra}`}`)) found(61, r, owner(r.name), w)
+      })
+    } })
+    return jobs
+  }
+
   // solutions: the managed solutions chosen ({ id, unique, name }); allSolutions: every managed solution (read when not given)
   // objectTypes: object type groups to check (see GROUPS); empty or null: all of them.
   // tables: logical names of the tables whose components are checked; empty or null: all (and components without a table).
@@ -738,29 +786,14 @@
         if (!spec) { noColumns.push(code); continue }
         for (const ch of chunks([...ids], 200)) { comps.total += ch.length; cj.push({ code, n: ch.length, go: async () => { for (const r of await getAll(`${spec.set}?$select=${spec.sel}&$filter=${inList(spec.pk, ch)} and ${activeTop}${spec.extra}`)) keep(spec.make(r)) } }) }
       }
-      // The parts no list names, through the listed component they belong to (counted by those components): by their
-      // lookup to it, 200 components a request; a custom control's files, named after it (cc_<control name>/…), 15
+      // The parts no list names, through the listed component they belong to (partReads; counted by those components): by
+      // their lookup to it, 200 components a request; a custom control's files, named after it (cc_<control name>/…), 15
       // controls a request. When the controls' names can't be read (refused or failed), every control's files whose top
       // layer is unmanaged are read instead, as 1E reads them, and step 3 places them as there: none is missed.
-      const pj = []
-      for (const [code, parent, col] of PART_OF) {
-        const spec = wanted(code) && byCode.has(parent) && recordSpec(code, types.get(code))
-        if (spec) for (const ch of chunks([...byCode.get(parent)], 200)) { compParts.total += ch.length; pj.push({ code, n: ch.length, go: async () => { for (const r of await getAll(`${spec.set}?$select=${spec.sel}&$filter=${inList(col, ch)} and ${activeTop}${spec.extra}`)) keep(spec.make(r)) } }) }
-      }
-      const controls = [...(byCode.get(66) || [])], wr = wanted(61) && controls.length && recordSpec(61, types.get(61))
-      if (wr) {
-        compParts.total += controls.length
-        pj.push({ code: 61, n: controls.length, go: async () => {
-          const cc = tables.get('customcontrol')
-          let names = null
-          if (cc && cc.EntitySetName && cc.PrimaryIdAttribute) {
-            try { names = []; for (const ch of chunks(controls, 200)) for (const c of await getAll(`${cc.EntitySetName}?$select=${cc.PrimaryIdAttribute},name&$filter=${inList(cc.PrimaryIdAttribute, ch)}`)) if (c.name) names.push(c.name) }
-            catch (e) { if (e instanceof SessionError) throw e; names = null }
-          }
-          const filters = names ? chunks(names, 15).map((ch) => `(${ch.map((n) => `startswith(name,'cc_${encodeURIComponent(String(n).replace(/'/g, "''"))}/')`).join(' or ')})`) : ["(startswith(name,'cc_'))"]
-          await pool(filters, CONFIG.concurrency, async (f) => { for (const r of await getAll(`${wr.set}?$select=${wr.sel}&$filter=${activeTop}${wr.extra} and ${f}`)) keep(wr.make(r)) })
-        } })
-      }
+      const cc = tables.get('customcontrol')
+      const pj = partReads(byCode, { spec: (code) => wanted(code) && recordSpec(code, types.get(code)), where: activeTop, found: (code, r, p, s) => keep(s.make(r)),
+        control: { set: cc && cc.EntitySetName, pk: cc && cc.PrimaryIdAttribute }, everyFile: true })
+      for (const j of pj) compParts.total += j.n
       // The parts of the tables held, by table; a table counts once all its reads are answered.
       const tj = [], tableChunks = chunks(held, 20)
       const byTable = BY_TABLE.map(([code, col]) => [code, col, held.length && wanted(code) && recordSpec(code, types.get(code))]).filter((x) => x[2])
@@ -1029,6 +1062,22 @@
         return track(what, list.length > 50 ? list.length : 0, (counted) => pool(chunks, CONFIG.concurrency, async (chunk) => { await read(chunk); counted(chunk.length) }))
       }
       const allTables = [...allObjects.keys()].filter((t) => /^[a-z0-9_]+$/i.test(t) && (!tableSet || tableSet.has(lc(t))))
+      // The parts no list names (a listed step's images, an assembly's plug-in types, a profile's field permissions, a
+      // control's files and the others), as step 1 reaches them (partReads), their managed rows: each is held by the chosen
+      // solutions that list the component it belongs to. Read before the rows by id, so that a part also listed itself
+      // keeps both.
+      // (a control's files need its name: not read when the user's role can't read custom controls, which step 1 says)
+      const cc = !unreadable.has(types.get(66).kind) && tables.get('customcontrol'), ofParts = new Map()   // type -> its reads
+      for (const j of partReads(byCode, { spec: (code) => { const s = wanted(code) && recordSpec(code, types.get(code)); return s && { ...s, sel: `${s.sel},solutionid` } }, where: 'ismanaged eq true', parents: true,
+        found: (code, r, p, s) => { const f = s.make(r); add(f, new Set([...rootsOf(f), ...(holders.get(p) || [])]), lc(r.solutionid)) }, control: cc && { set: cc.EntitySetName, pk: cc.PrimaryIdAttribute } })) {
+        if (!ofParts.has(j.code)) ofParts.set(j.code, [])
+        ofParts.get(j.code).push(j)
+      }
+      await pool([...ofParts], CONFIG.concurrency, ([code, jobs]) => {
+        const ty = types.get(code), what = `${many(ty.label)} of ${many(types.get(jobs[0].parent).label)}`, n = jobs.reduce((t, j) => t + j.n, 0)
+        // (the custom controls' names refused: said as that type's, as step 1 says it)
+        return part(what, async () => { try { await track(what, jobs.length > 1 ? n : 0, (counted) => pool(jobs, CONFIG.concurrency, async (j) => { await j.go(); counted(j.n) })) } catch (e) { if (e.partCode && refused(e, types.get(e.partCode))) return; throw e } }, ty)
+      })
       // Components with a record table: their rows by id.
       const recordTypes = [...byCode].filter(([code]) => !METADATA[code] && wanted(code) && recordSpec(code, types.get(code)))
       await pool(recordTypes, CONFIG.concurrency, ([code, ids]) => {
@@ -1266,6 +1315,8 @@
   const PER_REQUEST = { pluginassembly: 20, webresource: 20, systemform: 20, workflow: 20, report: 10, canvasapp: 10, mailmergetemplate: 10, template: 20 }
   const LONG = 1000000   // a value longer than this is kept in a snapshot as its fingerprint only
   const WR_LONG = 500000   // and a web resource's content longer than this (product libraries of several hundred KB each)
+  // A side's unread.parts when the custom controls' files couldn't be read: the web resources named cc_<control>/… only.
+  const CC_UNREAD = '61|cc_', ccUnread = (x, u) => x.code === 61 && u.parts.includes(CC_UNREAD) && /^cc_/i.test(x.schema || '')
   const ANNOTATE = 'odata.include-annotations="OData.Community.Display.V1.FormattedValue,Microsoft.Dynamics.CRM.lookuplogicalname"'
   const inList = (pk, list) => `Microsoft.Dynamics.CRM.In(PropertyName='${pk}',PropertyValues=[${list.map((x) => `'${x}'`).join(',')}])`
   const chunks = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out }
@@ -1348,28 +1399,80 @@
       }
       tick(`the components of ${s.name}`, ++n / reads.length)
     })
-    // 2. Every component whose top layer is unmanaged, when asked: the scan's sweep, unmanaged-only components included.
-    const direct = new Set(), sweep = scope.direct ? [...types.entries()].filter(([code, ty]) => ty.table && wanted(code) && (METADATA[code] || swept.has(ty.table))) : []
-    part(0.2, 0.36); n = 0
-    await pool(sweep, CONFIG.concurrency, async ([code, ty]) => {
+    // 1b. The parts that no list names, as the scan reaches them (partReads), through the listed component they belong to
+    // (a step's images, an assembly's plug-in types, a profile's field permissions, a control's files and the others): each
+    // is held by the chosen solutions that hold its component. A read that fails is named, the components of its type are
+    // "Couldn't compare", not missing (unread), and so are those of its type read for the other side (partFails). The
+    // controls' files are only some web resources: when they couldn't be read, only the web resources named cc_<control>/…
+    // are (unread.parts' 61|cc_, which a snapshot keeps); any other web resource is compared as read.
+    const unreadCodes = new Set(), unreadParts = new Set(), partFails = new Map()   // types that couldn't be read whole; a part's type -> why
+    const listedIds = new Map()   // type -> the ids listed
+    for (const k of listed.keys()) { const i = k.indexOf('|'), id = k.slice(i + 1), code = Number(k.slice(0, i)); if (GUID.test(id)) { if (!listedIds.has(code)) listedIds.set(code, new Set()); listedIds.get(code).add(id) } }
+    const idsOf = (code) => { const ty = types.get(code), t = ty && wanted(code) && tblByName.get(ty.table); return t && t.EntitySetName && t.PrimaryIdAttribute ? { set: t.EntitySetName, pk: t.PrimaryIdAttribute, sel: code === 61 ? `${t.PrimaryIdAttribute},name` : t.PrimaryIdAttribute, extra: TYPE_FILTER[code] ? ` and ${TYPE_FILTER[code]}` : '' } : null }
+    const cc = tblByName.get('customcontrol'), via = new Map()   // a part -> the chosen solutions that hold it only through its component
+    const partJobs = partReads(listedIds, { spec: idsOf, parents: true, control: cc && cc.EntitySetName && cc.PrimaryIdAttribute ? { set: cc.EntitySetName, pk: cc.PrimaryIdAttribute } : null,
+      found: (code, r, p, s) => { const k = `${code}|${lc(r[s.pk])}`; for (const root of listed.get(p) || []) { if (!(listed.get(k) || new Set()).has(root)) hold(via, k, root); hold(listed, k, root) } } })
+    // 2. Every component whose top layer is unmanaged, when asked: the scan's sweep, unmanaged-only components included; and
+    // the global choices (choiceDirect), which have no row of their own with a solutionid for the sweep to find: a choice
+    // that isn't managed (IsManaged) has only the Active layer, and the managed ones changed here are those the Default
+    // solution's summary flags as customized, as the scan finds them (its step 2), each confirmed by its layers when its
+    // definition is read (confirm). An empty answer is checked as the scan checks it (the summary always lists tables). A
+    // failure is named, and global choices are then "Couldn't compare", not missing (unread).
+    const direct = new Set(), choiceDirect = new Set(), confirm = new Set(), sweep = scope.direct ? [...types.entries()].filter(([code, ty]) => ty.table && wanted(code) && (METADATA[code] || swept.has(ty.table))) : []
+    const choiceById = new Map()
+    let choiceJob = null
+    const choiceDefs = () => choiceJob || (choiceJob = getAll('GlobalOptionSetDefinitions?$select=MetadataId,Name,IsManaged').then((rows) => { for (const o of rows) choiceById.set(lc(o.MetadataId), o.Name); return rows }))
+    const sweepChoices = async () => {
       try {
-        const m = METADATA[code], t = tblByName.get(ty.table)
-        if (m) for (const r of await getAll(`${m[0]}?$select=${m[1]},${m[2]}&$filter=solutionid eq ${ACTIVE}`)) direct.add(code === 10 ? `10|name|${r[m[2]]}` : `${code}|${lc(r[m[1]])}`)
-        else if (t && t.EntitySetName && t.PrimaryIdAttribute) for (const r of await getAll(`${t.EntitySetName}?$select=${t.PrimaryIdAttribute}&$filter=solutionid eq ${ACTIVE}${TYPE_FILTER[code] ? ' and ' + TYPE_FILTER[code] : ''}`)) direct.add(`${code}|${lc(r[t.PrimaryIdAttribute])}`)
-      } catch (e) {
-        if (e instanceof SessionError) throw e
-        const priv = e.status === 403 && /CheckPrivilege/i.test(e.message) && /prv\w+/.exec(e.message)
-        // (the image configurations that Dataverse refuses with its own security error are left out without a note, as in the scan)
-        if (priv) noAccess.push({ type: ty.label, privilege: priv[0], ...(QUIET_NO_ACCESS.has(ty.kind) && /^0x80040256$/i.test(e.code || '') ? { quiet: true } : {}) })
-        else failed.push(`Unmanaged changes, ${manyOf(ty.label)}: ${e.message}`)
-      }
-      tick('the unmanaged changes', ++n / sweep.length)
-    })
+        const rows = await choiceDefs()
+        for (const o of rows) if (o.IsManaged === false) choiceDirect.add(lc(o.MetadataId))
+        if (!rows.some((o) => o.IsManaged === true)) return
+        const flagged = (await getAll(`msdyn_solutioncomponentsummaries?$filter=(msdyn_solutionid eq ${DEFAULT}) and (msdyn_componenttype eq 9) and (msdyn_hasactivecustomization eq 'true') and (msdyn_ismanaged eq 'true')&$select=msdyn_objectid,msdyn_componenttype`))
+          .filter((s) => codeOf(s.msdyn_componenttype) === 9 && GUID.test(String(s.msdyn_objectid))).map((s) => lc(s.msdyn_objectid))
+        if (!flagged.length) {
+          const probe = await read(`msdyn_solutioncomponentsummaries?$filter=(msdyn_solutionid eq ${DEFAULT}) and (msdyn_componenttype eq 1)&$select=msdyn_objectid&$top=1`)
+          if (!(probe && Array.isArray(probe.value) && probe.value.length)) throw new Error('the solution summary returned nothing although it should list the customized components')
+        }
+        for (const id of flagged) if (!choiceDirect.has(id)) { choiceDirect.add(id); confirm.add(id) }
+      } catch (e) { if (e instanceof SessionError) throw e; failed.push(`Unmanaged changes, global choices: ${e.message}`); unreadCodes.add(9) }
+    }
+    const choices = !!scope.direct && wanted(9), total = sweep.length + partJobs.length + (choices ? 1 : 0)
+    part(0.2, 0.36); n = 0
+    await Promise.all([
+      pool(sweep, CONFIG.concurrency, async ([code, ty]) => {
+        try {
+          const m = METADATA[code], t = tblByName.get(ty.table)
+          if (m) for (const r of await getAll(`${m[0]}?$select=${m[1]},${m[2]}&$filter=solutionid eq ${ACTIVE}`)) direct.add(code === 10 ? `10|name|${r[m[2]]}` : `${code}|${lc(r[m[1]])}`)
+          else if (t && t.EntitySetName && t.PrimaryIdAttribute) for (const r of await getAll(`${t.EntitySetName}?$select=${t.PrimaryIdAttribute}&$filter=solutionid eq ${ACTIVE}${TYPE_FILTER[code] ? ' and ' + TYPE_FILTER[code] : ''}`)) direct.add(`${code}|${lc(r[t.PrimaryIdAttribute])}`)
+        } catch (e) {
+          if (e instanceof SessionError) throw e
+          const priv = e.status === 403 && /CheckPrivilege/i.test(e.message) && /prv\w+/.exec(e.message)
+          // (the image configurations that Dataverse refuses with its own security error are left out without a note, as in the scan)
+          if (priv) noAccess.push({ type: ty.label, privilege: priv[0], ...(QUIET_NO_ACCESS.has(ty.kind) && /^0x80040256$/i.test(e.code || '') ? { quiet: true } : {}) })
+          else failed.push(`Unmanaged changes, ${manyOf(ty.label)}: ${e.message}`)
+        }
+        tick('the unmanaged changes', ++n / total)
+      }),
+      pool(partJobs, CONFIG.concurrency, async (j) => {
+        try { await j.go() } catch (e) {
+          if (e instanceof SessionError) throw e
+          // (a refusal is said under its type's name: the custom controls', when their names couldn't be read)
+          const ty = types.get(j.code), what = `The ${manyOf(ty.label)} of ${manyOf(types.get(j.parent).label)}`, priv = e.status === 403 && /CheckPrivilege/i.test(e.message) && /prv\w+/.exec(e.message)
+          if (!partFails.has(j.code)) {
+            partFails.set(j.code, `${what[0].toLowerCase()}${what.slice(1)} couldn't be read: ${e.message}`)
+            if (j.code === 61 && j.parent === 66) unreadParts.add(CC_UNREAD); else unreadCodes.add(j.code)
+            if (priv) noAccess.push({ type: types.get(e.partCode || j.code).label, privilege: priv[0] }); else failed.push(`${what}: ${e.message}`)
+          }
+        }
+        tick('the parts of their components', ++n / total)
+      }),
+      choices && sweepChoices().then(() => tick('the unmanaged changes', ++n / total)),
+    ])
     part(0.36, 0.4)
     // 3. The names of tables, columns, keys, relationships and global choices: their ids differ between environments, so
     // they are matched by name.
     const want = new Map()   // code -> Set of ids
-    for (const k of [...listed.keys(), ...direct]) { const p = k.split('|'), code = Number(p[0]); if (wanted(code) && p[1] !== 'name') { const s = want.get(code) || new Set(); s.add(p[1]); want.set(code, s) } }
+    for (const k of [...listed.keys(), ...direct, ...[...choiceDirect].map((id) => `9|${id}`)]) { const p = k.split('|'), code = Number(p[0]); if (wanted(code) && p[1] !== 'name') { const s = want.get(code) || new Set(); s.add(p[1]); want.set(code, s) } }
     const colOf = new Map()   // column or key id -> [table, logical name] (not the columns Dataverse derives from another: name and yomi)
     if (want.has(2) || want.has(14)) {
       const names = [...tblByName.keys()].filter((n) => !tableSet || tableSet.has(n))
@@ -1389,8 +1492,7 @@
       for (const r of m2m) { relById.set(lc(r.MetadataId), r.SchemaName); relTable.set(r.SchemaName, [r.Entity1LogicalName, r.Entity2LogicalName]) }
       tick('the names of relationships')
     }
-    const choiceById = new Map()
-    if (want.has(9)) { for (const o of await getAll('GlobalOptionSetDefinitions?$select=MetadataId,Name')) choiceById.set(lc(o.MetadataId), o.Name); tick('the names of choices') }
+    if (want.has(9)) { await choiceDefs(); tick('the names of choices') }
     const keyOf = (code, id) => (code === 1 ? (tblById.has(id) ? `1|${tblById.get(id).LogicalName}` : '') : code === 2 || code === 14 ? (colOf.has(id) ? `${code}|${colOf.get(id).join('|')}` : '')
       : code === 10 ? (relById.has(id) ? `10|${relById.get(id)}` : '') : code === 9 ? (choiceById.has(id) ? `9|${choiceById.get(id)}` : '') : `${code}|${id}`)
     const keys = new Map()   // natural key -> { sols: Set of chosen solutions (unique names) that hold it, direct }
@@ -1398,26 +1500,38 @@
     for (const [k, ss] of listed) { const p = k.split('|'), code = Number(p[0]); if (wanted(code)) put(keyOf(code, p[1]), ss) }
     // (a relationship's internal halves, "...One" and "...Two" of a many-to-many one, have no definition of their own)
     for (const k of direct) { const p = k.split('|'), code = Number(p[0]); put(code === 10 && p[1] === 'name' ? (relTable.has(p[2]) ? `10|${p[2]}` : '') : keyOf(code, p[1]), null, true) }
+    for (const id of choiceDirect) put(keyOf(9, id), null, true)
+    const confirmKeys = new Set([...confirm].map((id) => keyOf(9, id)).filter(Boolean))   // (the global choices to confirm by their layers)
     for (const [t, ss] of allObjects) put(`1|${t}`, ss)   // its parts are added when its definition is read
     // The other side's components, as this environment numbers their types: a newer type has its own number in each
     // environment, so it is found by its table name (kind). (A key alone, from an older caller: as it is.)
-    const codeOfKind = new Map([...types].map(([code, ty]) => [ty.kind, code]))
+    const codeOfKind = new Map([...types].map(([code, ty]) => [ty.kind, code])), asked = new Set()   // (asked: the other side's keys)
     for (const e of extraKeys) {
       const k0 = typeof e === 'string' ? e : e && typeof e.k === 'string' ? e.k : '', i = k0.indexOf('|')
       if (i < 1) continue
       const c0 = Number(k0.slice(0, i)), code = c0 >= 10000 && e && typeof e === 'object' && e.kind ? codeOfKind.get(e.kind) : c0
       const k = code == null ? '' : `${code}${k0.slice(i)}`
+      if (k) asked.add(k)
       if (k && !keys.has(k) && wanted(code)) keys.set(k, { sols: new Set(), direct: false, extra: true })
     }
-    const unread = { tables: [], codes: [], parts: [] }   // what couldn't be read: its components are "Couldn't compare", not missing
+    const unread = { tables: [], codes: [...unreadCodes], parts: [...unreadParts] }   // what couldn't be read: its components are "Couldn't compare", not missing
     const skipped = [], nameCols = {}   // what isn't compared because there is nothing to read; each component table's primary name column
+    // (parts, choices: this side read the parts that no list names and the global choices among the unmanaged changes; a
+    // snapshot saved by an earlier version didn't, see runCompare)
     const side = { format: SNAP, v: SNAP_V, tool: VERSION, env: { org: ORG, url: ORIGIN, envId: conn.envId || lc(org.EnvironmentId || ''), name: org.FriendlyName || ORG, version: org.OrganizationVersion || '' },
       takenOn: new Date().toISOString(), wrLong: WR_LONG, scope: { solutions: [...chosenSet], types: groups ? [...groups] : [], tables: tableSet ? [...tableSet] : [], direct: !!scope.direct },
-      languages: langs, otc, tableIds: Object.fromEntries(tablesRows.map((t) => [t.LogicalName, lc(t.MetadataId)])), solutions, items: [], failed, noAccess, unread, skipped, nameCols }
+      languages: langs, otc, tableIds: Object.fromEntries(tablesRows.map((t) => [t.LogicalName, lc(t.MetadataId)])), solutions, items: [], failed, noAccess, unread, skipped, nameCols, parts: true, choices: true }
     part(0.4, 1)
-    const inv = { keys, types, wanted, tblByName, tblById, allObjects, relTable, solById, otc, failed, noAccess, unread, skipped, nameCols }
+    const inv = { keys, types, wanted, tblByName, tblById, allObjects, relTable, solById, otc, failed, noAccess, unread, skipped, nameCols, confirm: confirmKeys, asked }
     side.items = await definitions(inv, tick)
     side.holders = inv.holders === true   // every component's solutions were read (in, inTable)
+    // (a part of a type whose reads through its components failed, read for the other side: which of the solutions compared
+    // hold it here isn't known (of web resources, the controls' files only: cc_<control>/…); via: the chosen solutions that
+    // hold a part only through the component it belongs to)
+    for (const x of side.items) {
+      if (!x.absent && !x.noRead && partFails.has(x.code) && (keys.get(x.k) || {}).extra && (x.code !== 61 || /^cc_/i.test(x.schema || ''))) x.noRead = partFails.get(x.code)
+      if (!x.absent && via.has(x.k)) x.via = [...via.get(x.k)].sort()
+    }
     return side
   }
 
@@ -1536,7 +1650,7 @@
     })
     // Global choices: two requests for all of them (the Web API can't filter them). A choice has no row with a solutionid:
     // its layer on top comes from its layers, one request each (about a tenth of a second); one that can't be read stays
-    // not known.
+    // not known. A choice that isn't managed (IsManaged) has only the Active layer: its layers aren't read.
     if (byCode.has(9)) {
       part(0.46, 0.5, 1 + byCode.get(9).length)
       try {
@@ -1545,7 +1659,9 @@
       } catch (e) { fail('Global choices', e); unread.codes.push(9); for (const k of byCode.get(9)) notRead(k, e.message) }
       tick('choices', 1)
       const solByU = new Map([...inv.solById.values()].map((s) => [s.unique, s])), choiceFails = []
-      await pool([...items.values()].filter((x) => x.code === 9 && !x.noRead && GUID.test(x.id || '')), CONFIG.concurrency, async (x) => {
+      const choices = [...items.values()].filter((x) => x.code === 9 && !x.noRead && GUID.test(x.id || ''))
+      for (const x of choices) if (x.managed === false) { x.top = { active: true }; tick('the layers on top of choices', 1) }
+      await pool(choices.filter((x) => x.managed !== false), CONFIG.concurrency, async (x) => {
         try {
           const t = (await getAll(`msdyn_componentlayers?$select=msdyn_solutionname,msdyn_order&$filter=(msdyn_componentid eq '${x.id}' and msdyn_solutioncomponentname eq 'OptionSet')`)).reduce((m, l) => (!m || l.msdyn_order > m.msdyn_order ? l : m), null)
           const s = t && solByU.get(t.msdyn_solutionname)
@@ -1555,6 +1671,14 @@
         tick('the layers on top of choices', 1)
       })
       if (choiceFails.length) inv.failed.push(`The layers on top of ${plural(choiceFails.length, 'global choice')}: ${choiceFails[0]}`)
+      // A choice the solution summary flagged (it flags more than unmanaged layers) is an unmanaged change only when its
+      // layers show the Active layer on top; one that doesn't stays only where something else asked for it (a chosen
+      // solution holds it, or the other side has it). One whose layers couldn't be read stays: "Couldn't compare".
+      for (const x of choices) {
+        if (!inv.confirm || !inv.confirm.has(x.k) || x.noRead || (x.top && x.top.active)) continue
+        if (meta(x.k).sols.size || inv.asked.has(x.k)) x.direct = false
+        else { items.delete(x.k); keys.delete(x.k) }
+      }
     }
     // Every other component: its own row, by id, with every column that defines it. The forms, views and charts of the
     // tables held with all objects: by table.
@@ -1811,6 +1935,7 @@
       failed: strs(s.failed).map(cleanText), noAccess: (Array.isArray(s.noAccess) ? s.noAccess : []).filter((x) => obj(x) && str(x.type)).map((x) => ({ type: cleanText(x.type), privilege: str(x.privilege) ? cleanText(x.privilege) : '', ...(x.quiet === true ? { quiet: true } : {}) })),
       unread: { tables: obj(s.unread) ? strs(s.unread.tables) : [], codes: obj(s.unread) && Array.isArray(s.unread.codes) ? s.unread.codes.filter(Number.isInteger) : [], parts: obj(s.unread) ? strs(s.unread.parts) : [] },
       holders: typeof s.holders === 'boolean' ? s.holders : null, wrLong: Number.isInteger(s.wrLong) && s.wrLong > 0 ? s.wrLong : null, skipped: strs(s.skipped).map(cleanText), nameCols: obj(s.nameCols) ? Object.fromEntries(Object.entries(s.nameCols).filter(([k, v]) => /^[A-Za-z0-9_]{1,128}$/.test(k) && str(v) && /^[a-z0-9_]{1,128}$/.test(v))) : null,
+      parts: s.parts === true, choices: s.choices === true,
     }
   }
 
@@ -1943,6 +2068,40 @@
     for (const x of side.items) if (!x.absent && x.props && !x.name && !x.schema) { const k = Object.keys(x.props).find((k) => /name|title|label|text|subject|description/i.test(k) && typeof x.props[k] === 'string' && x.props[k] && x.props[k].length <= 160 && !ID_TEXT.test(x.props[k])); if (k) x.name = x.props[k] }
   }
 
+  // ---- lookups: what each points to. A lookup to a component the comparison matched points to that pair, whatever its
+  // name: two plug-in steps with the same name stay two, and a step image moved from one to the other differs; one that
+  // was renamed is still the same one. A lookup to anything else is compared by the name of what it points to (as norm
+  // writes it, a lookup to the same record with another id in each environment being the same), when that name points to
+  // it alone: no other component of its table on that side has it. Two lookups to the same name with other ids, where
+  // the name points to more than one: which one they point to can't be told (unsure, shown as Couldn't compare).
+  // The index: each side's matched components by id (to their pair), the names of each side's components by their table,
+  // the type of each table's components (a classic type's own name, Form or Process, not the kind of the first component
+  // read, which can be a dashboard or a cloud flow).
+  function refIndex(A, B, pairs, ids, cols) {
+    const tableOf = (x) => (CLASSIC[x.code] ? CLASSIC[x.code][0] : lc(x.kind))
+    const pairOf = { a: new Map(), b: new Map() }, names = { a: new Map(), b: new Map() }, types = new Map()
+    pairs.forEach(([a, b], i) => { if (a.id) pairOf.a.set(lc(a.id), i); if (b.id) pairOf.b.set(lc(b.id), i) })
+    for (const [s, S] of [['a', A], ['b', B]]) for (const x of S.items) {
+      const t = tableOf(x), col = cols[x.kind || String(x.code)]
+      if (x.absent || !t || !x.id) continue
+      if (!types.has(t)) types.set(t, (CLASSIC[x.code] && CLASSIC[x.code][2]) || x.type || '')
+      for (const n of new Set([x.name, x.schema, x.props && col ? x.props[col] : ''])) if (typeof n === 'string' && n) { const k = `${t}|${n}`, l = names[s].get(k) || new Set(); l.add(lc(x.id)); names[s].set(k, l) }
+    }
+    return { pairOf, names, types, ids }
+  }
+  // Two lookups, va in this environment and vb in the other, as compared: { st: 'same', 'diff' or 'unsure', a, b, in },
+  // a and b their values as compared (one value when they are the same; with each side's id when only the ids tell them
+  // apart), in the sides where the name points to more than one (unsure).
+  function refPair(va, vb, R) {
+    const ia = lc(va.id), ib = lc(vb.id), pa = R.pairOf.a.get(ia), pb = R.pairOf.b.get(ib)
+    const ta = `${va.table}:${va.name || ia}`, tb = `${vb.table}:${vb.name || (R.ids && R.ids.get(ib)) || ib}`
+    const alone = (s, v, i) => [...(R.names[s].get(`${v.table}|${v.name}`) || [])].every((x) => x === i)
+    const many = va.table === vb.table && pa === undefined && pb === undefined && ia !== ib && !!va.name && va.name === vb.name ? ['a', 'b'].filter((s) => !alone(s, s === 'a' ? va : vb, s === 'a' ? ia : ib)) : []
+    const st = va.table !== vb.table ? 'diff' : pa !== undefined || pb !== undefined ? (pa === pb ? 'same' : 'diff') : many.length ? 'unsure' : ta === tb ? 'same' : 'diff'
+    return st === 'same' ? { st, a: ta, b: ta } : ta !== tb ? { st, a: ta, b: tb, in: many } : { st, a: `${ta} (${ia})`, b: `${tb} (${ib})`, in: many }
+  }
+  const isRef = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && 'table' in v && 'id' in v && 'name' in v && Object.keys(v).length === 3
+
   // ---- matching and comparing. Solutions by unique name. Tables, columns, keys, relationships and global choices by
   // name; every other component by id (a solution keeps it from one environment to the next), then, when its id isn't on
   // the other side, by its name key, which must point to exactly one component on each side (otherwise "review", shown as Couldn't compare:
@@ -2008,22 +2167,24 @@
         for (const x of [...la, ...lb]) if (!unsure.has(x)) unsure.set(x, why)
       }
     }
-    // The other side's ids of the components matched by name, as this side's: a lookup to one of them (a column mapping's
-    // table mapping, a step image's step) is compared through it.
+    // The other side's ids of the components matched by name, as this side's: an id of one of them in a text (an app's
+    // site map) is compared through it.
     const ids = new Map()
     for (const [a, b, byName] of pairs) if (byName && GUID.test(a.id || '') && GUID.test(b.id || '')) ids.set(lc(b.id), lc(a.id))
     ctxB.ids = ids
+    // What each lookup points to, through the pairs (refPair): a column mapping's table mapping, a step image's step.
+    const refs = refIndex(A, B, pairs, ids, cols)
     for (const [a, b, byName] of pairs) rows.push(byName ? { ...pair(a, b, true), byName: true } : pair(a, b))
     for (const a of leftA) if (!done.has(a)) rows.push(unsure.has(a) ? one(a, 'a', 'review', unsure.get(a)) : only(a, 'a', B, solsB, absentB))
     for (const b of leftB) if (!done.has(b)) rows.push(unsure.has(b) ? one(b, 'b', 'review', unsure.get(b)) : only(b, 'b', A, solsA, absentA))
-    rows.ids = ids   // for the details, which compare the same way
+    rows.ids = ids; rows.refs = refs   // for the details, which compare the same way
     return rows
     // A component on one side only: it couldn't be read, or it isn't in the other environment; a change made directly
     // here that a snapshot doesn't hold (it holds only its chosen solutions and its own changes made directly).
     function only(x, side, O, solsO, absentO) {
       if (x.noRead) return one(x, side, 'error', x.noRead)
       const u = O.unread
-      if (u && (u.codes.includes(x.code) || tablesOf(x).some((t) => u.tables.includes(t) || u.parts.includes(`${x.code}|${t}`)))) return one(x, side, 'error', `It couldn't be read in ${O.env.name}`)
+      if (u && (u.codes.includes(x.code) || ccUnread(x, u) || tablesOf(x).some((t) => u.tables.includes(t) || u.parts.includes(`${x.code}|${t}`)))) return one(x, side, 'error', `It couldn't be read in ${O.env.name}`)
       if (x.direct && !x.sols.length && O.file && !absentO.has(matchKey(x))) return one(x, side, 'direct', `The snapshot of ${O.env.name} has no unmanaged change on it, and it isn't in the solutions compared`)
       return one(x, side, side === 'a' ? 'onlyA' : 'onlyB', whyOnly(x, O, solsO, absentO))
     }
@@ -2043,11 +2204,17 @@
       // (once, instead of on every column that uses it); here only which choice it uses.
       const viaChoice = (p) => p.OptionSet && p.OptionSet.IsGlobal === true && typeof p.OptionSet.Name === 'string' && ia.has(`9|${p.OptionSet.Name}`) && ib.has(`9|${p.OptionSet.Name}`)
       const keys = [...new Set([...Object.keys(pa), ...Object.keys(pb)])].filter((k) => !META_IGNORE.has(k) && !k.includes('@') && !(k === 'OptionSet' && a.code === 2 && viaChoice(pa) && viaChoice(pb) && pa.OptionSet.Name === pb.OptionSet.Name))
+      // (a lookup on both sides: by what it points to, refPair)
+      const look = new Map(keys.filter((k) => has(pa, k) && has(pb, k) && isRef(pa[k]) && isRef(pb[k])).map((k) => [k, refPair(pa[k], pb[k], refs)]))
       const differs = (p, q, k) => {
+        if (p === pa && look.has(k)) return look.get(k).st === 'diff'
         const [x, y] = both(normProp(k, p[k], xa), normProp(k, q[k], xb))
         return typeof x === 'string' && typeof y === 'string' ? x !== y : stable(unset(x)) !== stable(unset(y))   // (two texts: as they are)
       }
       const found = a.noRead || b.noRead ? [] : keys.filter((k) => has(pa, k) && has(pb, k) && differs(pa, pb, k))
+      // A lookup whose two sides point to the same name, which points to more than one component on a side: not a
+      // difference, nor the same. With nothing else different, the component is Couldn't compare (review), and says why.
+      const unsureK = a.noRead || b.noRead ? [] : [...look].filter(([, r]) => r.st === 'unsure').map(([k]) => k).sort(cmpText)
       // Set per environment, not a difference: a real-time workflow step's activation (configuration), a record each
       // environment made itself (the step matched by the workflow behind it); and a step's message filter when the step's
       // table is the same, since each environment makes its own filters for a custom table (the message and table that
@@ -2068,8 +2235,16 @@
       const otherDiff = lists && Array.isArray(a.in) && Array.isArray(b.in) ? [...new Set([...a.in, ...b.in])].filter((u) => !chosen.has(u) && !parts.has(u) && a.in.includes(u) !== b.in.includes(u)
         && ((solsA.get(u) || {}).managed || (solsB.get(u) || {}).managed)).sort(cmpText) : []
       const layer = layerDiff(a, b)
-      const status = a.noRead || b.noRead ? 'error' : diff.length ? 'diff' : layer ? 'layers' : solDiff.length || otherDiff.length ? 'member' : envDiff.length ? 'env' : 'same'
-      return { ...base(a), status, changedKeys: diff.length ? diff : undefined, envKeys: envDiff, solDiff, otherDiff, layer, a, b, solutions: sols.join(', '), why: a.noRead || b.noRead || (status === 'layers' ? layer : '') }
+      const status = a.noRead || b.noRead ? 'error' : diff.length ? 'diff' : unsureK.length ? 'review' : layer ? 'layers' : solDiff.length || otherDiff.length ? 'member' : envDiff.length ? 'env' : 'same'
+      return { ...base(a), status, changedKeys: diff.length ? diff : undefined, envKeys: envDiff, solDiff, otherDiff, layer, a, b, solutions: sols.join(', '), why: a.noRead || b.noRead || (status === 'layers' ? layer : status === 'review' ? unsureWhy(pa[unsureK[0]], look.get(unsureK[0])) : ''),
+        ...(unsureK.length ? { unsureKeys: unsureK } : {}) }
+    }
+    // Why a lookup can't be compared: "It points to Process update, which can't be matched for certain (more than one
+    // plug-in step in Contoso Dev has that name)"; the name, which a file gives too, without the characters that reorder
+    // text.
+    function unsureWhy(v, r) {
+      const type = (refs.types.get(v.table) || 'component').split(' ').map((w) => (/^[A-Z][a-z]+(-[a-z]+)*$/.test(w) ? w.toLowerCase() : w)).join(' ')
+      return `It points to ${cleanText(v.name)}, which can't be matched for certain (more than one ${type} in ${r.in.map((s) => (s === 'a' ? A : B).env.name).join(' and in ')} has that name)`
     }
     // The layer on top differs: an unmanaged layer on one side only, or another solution on top. Not the same solution at
     // another version: that is the solution's difference, shown with it. Not when a chosen solution is developed on one
@@ -2628,9 +2803,14 @@
   // head: { env, takenOn, language, rootBusinessUnit, rootTeam, currencies, selection, tables (each as the header keeps it,
   // without read, count and bytes) }; finish() writes head.tables as they are then (a column Dataverse refused while the
   // records were read is left out of them). Stop ends finish() too: nothing is saved. add() and done() throw past the
-  // most a reader takes (25,000,000 records, 20 GB unpacked): that table fails, the others are saved.
+  // most a reader takes (a record's line of DATA_LIMITS.line characters, 25,000,000 records, 20 GB unpacked): that table
+  // fails, the others are saved.
   const DATA_TOO_MANY = 'A data snapshot can hold at most 25,000,000 records. Save the largest tables in another snapshot.'
   const DATA_TOO_BIG = 'A data snapshot can hold at most 20 GB of records. Save the largest tables in another snapshot.'
+  const DATA_TOO_LONG = "A data snapshot can hold at most 16,777,216 characters in one record. Leave this table's long text columns out in its settings."
+  // (a table that fails for one of these was read, but couldn't be saved: Save snapshot says so apart from the tables that
+  // couldn't be read)
+  const atDataLimit = (why) => why === DATA_TOO_MANY || why === DATA_TOO_BIG || why === DATA_TOO_LONG
   function dataSnapshotWriter(head) {
     const parts = head.tables.map(() => ({ state: 'open', why: '', lines: 0, bytes: 0, gz: null, buf: [], len: 0, blob: null }))
     // (the file unpacked stays within what a reader takes, DATA_LIMITS.unpacked: the records' bytes as they are written,
@@ -2650,9 +2830,12 @@
       return {
         async add(line) {
           if (p.state !== 'open') return
+          // (a record's line within what a reader takes, before it is counted or kept: several long texts, each under
+          // the fingerprint's LONG characters, can make one longer than a line a reader reads)
+          const t = JSON.stringify(line)
+          if (t.length > DATA_LIMITS.line) throw new Error(DATA_TOO_LONG)
           if (++total > DATA_LIMITS.lines) throw new Error(DATA_TOO_MANY)
-          const t = JSON.stringify(line) + '\n'
-          p.buf.push(t); p.len += t.length; p.lines++
+          p.buf.push(t + '\n'); p.len += t.length + 1; p.lines++
           if (p.len >= 262144) await flush(p)
         },
         async done() { if (p.state !== 'open') return; await flush(p); p.blob = p.gz ? await p.gz.close() : null; p.gz = null; p.state = 'complete' },
@@ -3020,18 +3203,21 @@
   // its day or moment; a choice by its number; Yes/No; a lookup to an environment's own data as its value is compared
   // (users, teams, business units, queues and calendars by name, the root business unit and its default team as one,
   // currencies by their code), any other by its record id, or table:name when the table's lookups are compared by name;
-  // several columns joined. Automatic by a key: a record whose key isn't filled is matched by its name instead (alt), its
-  // value starting with \u0002 (never a key's). Null when it has none (a key whose parts aren't all filled has none).
-  // m: { cols: [{ i (place in the line), col }], alt ({ i, col } or null), lookups, ctx (this side's), byCode }.
+  // the columns' values as one JSON array, so that two different sets of values never give the same text, whatever
+  // characters a text holds. Automatic by a key: a record whose key isn't filled is matched by its name instead (alt),
+  // its value a JSON object, {"name": …}, never a key's. Null when it has none (a key whose parts aren't all filled has
+  // none). m: { cols: [{ i (place in the line), col }], alt ({ i, col } or null), lookups, ctx (this side's), byCode }.
   const lower = (s) => String(s).normalize('NFC').trim().toLowerCase()
   function matchValue(m, line) {
     const v = valueOf(m, m.cols, line)
-    if (v != null || !m.alt) return v
+    if (v != null) return JSON.stringify(v)
+    if (!m.alt) return null
     const x = valueOf(m, [m.alt], line)
-    return x == null ? null : `\u0002${x}`
+    return x == null ? null : JSON.stringify({ name: x[0] })
   }
+  // (the values normalized, in the columns' order; null when one has none)
   function valueOf(m, cols, line) {
-    let out = ''
+    const out = new Array(cols.length)
     for (let k = 0; k < cols.length; k++) {
       const { i, col } = cols[k], v = line[i]
       if (v == null) return null
@@ -3039,11 +3225,11 @@
       if (TEXT_T.has(col.t)) { x = isObj(v) ? `#${v['#sha256']}` : lower(v); if (!x) return null }
       else if (LOOKUP_T.has(col.t)) x = ENV_DATA.has(v[0]) || v[0] === 'transactioncurrency' || v[0] === 'organization' ? lower(lookupPrint(v, m.lookups, m.ctx || {}, m.byCode)) : m.lookups === 'name' && v[2] ? `${v[0]}:${lower(v[2])}` : v[1]
       else x = String(normCell(col, v))
-      out += (k ? '\u0001' : '') + x
+      out[k] = x
     }
     return out
   }
-  const nameValue = (v) => isStr(v) && v[0] === '\u0002'   // (a match value of the name, in place of a key's)
+  const nameValue = (v) => isStr(v) && v[0] === '{'   // (a match value of the name, in place of a key's: a key's is an array)
   // Why two values that differ look alike, when they do: the first kind that applies, else 'changed'. Every
   // difference counts; the kind says which it is ({ k, looks: the two look the same on screen }). c: the compared column,
   // with each side's (a, b); sameLang: both sides' labels are in one language (a label is compared only then). The kinds
@@ -3124,15 +3310,18 @@
   }
   // A record's fingerprint (two whole numbers, into out at 2 × at): its compared values as compared (T.cols, each side's
   // place, ia or ib), one text, hashed with the two seeds. Two records whose values are the same as compared have the same
-  // fingerprint; any other difference gives another one (a chance in 2^64 of not).
-  function fingerprint(T, line, side, ctx, byCode, seeds, out, at) {
-    const keys = new Array(T.cols.length)
+  // fingerprint; any other difference gives another one (a chance in 2^64 of not). With outS, two fingerprints: the values
+  // of the lookups uc marks (1 at their places in T.cols) into out, the other values into outS (two records differ only in
+  // those lookups when their outS are the same).
+  function fingerprint(T, line, side, ctx, byCode, seeds, out, at, outS = null, uc = null) {
+    const looks = [], rest = outS ? [] : looks
     for (let k = 0; k < T.cols.length; k++) {
       const c = T.cols[k], v = line[side === 'a' ? c.ia : c.ib]
-      keys[k] = v == null ? null : c.lookup ? lookupPrint(v, T.lookups, ctx, byCode) : normCell(c.cmp, v, ctx)
+      ;(outS && !uc[k] ? rest : looks).push(v == null ? null : c.lookup ? lookupPrint(v, T.lookups, ctx, byCode) : normCell(c.cmp, v, ctx))
     }
-    const s = JSON.stringify(keys)
+    const s = JSON.stringify(looks)
     out[2 * at] = murmur32(s, seeds[0]); out[2 * at + 1] = murmur32(s, seeds[1])
+    if (outS) { const r = JSON.stringify(rest); outS[2 * at] = murmur32(r, seeds[0]); outS[2 * at + 1] = murmur32(r, seeds[1]) }
   }
 
   // ---- matching and comparing
@@ -3208,7 +3397,8 @@
   // left without one too (they may be the same records), or when the other side's reader may not see every record:
   // Couldn't compare. Id only stops after 1; a key, the name or chosen columns skip it (and a record without a value is
   // always Couldn't compare). After 1, the root business units (and in the Team table their default teams), named after
-  // each environment, are one pair whatever the setting. An elastic table: id and partition, nothing else. Returns each
+  // each environment, are one pair whatever the setting; when 1 paired them already (the root's id copied to the other
+  // environment), that pair is the root's too (rootById). An elastic table: id and partition, nothing else. Returns each
   // side's partner places (-1: none), how each pair was matched (1: id, 2: the second step, 3: its name in place of a key
   // it has no value of, 4: as the root), each record left alone's row (st, why), and counts.
   // (The reasons' words are shared with a counted table's: groupWhy, aloneReasons, byIdWhy.)
@@ -3235,10 +3425,11 @@
   async function dataMatch(T, ta, tb, w) {
     const nA = ta.lines.length, nB = tb.lines.length, by = T.match.by, keyed = by === 'key' || by === 'name' || by === 'cols'
     const pairA = new Int32Array(nA).fill(-1), pairB = new Int32Array(nB).fill(-1), how = new Uint8Array(nA), aloneA = new Array(nA).fill(null), aloneB = new Array(nB).fill(null)
-    let byId = 0, bySecond = 0, byName = 0, byRoot = 0, unsure = 0, unsureName = 0, noValue = 0, k = 0
+    let byId = 0, bySecond = 0, byName = 0, byRoot = 0, unsure = 0, unsureName = 0, noValue = 0, k = 0, rootById = false
     if (!keyed) for (const [id, p] of ta.ids) { const q = tb.ids.get(id); if (q !== undefined) { pairA[p] = q; pairB[q] = p; how[p] = 1; byId++ } if (!(++k & 1023)) await w.slice() }
     const root = rootIds(T, w), ra = root && ta.ids.get(root[0]), rb = root && tb.ids.get(root[1])
     if (root && ra !== undefined && rb !== undefined && pairA[ra] < 0 && pairB[rb] < 0) { pairA[ra] = rb; pairB[rb] = ra; how[ra] = 4; byRoot++ }
+    else if (root && ra !== undefined && rb !== undefined && pairA[ra] === rb) { how[ra] = 4; byId--; byRoot++; rootById = true }
     let mvA = null, mvB = null, NA = new Map(), NB = new Map()
     if (keyed || by === 'auto') {
       // (each in slices: a million values make maps that take long to build at once)
@@ -3277,7 +3468,7 @@
     // (a slice every 1,024 records, whether or not they are alone)
     for (let p = 0; p < nA; p++) { if (pairA[p] < 0 && !aloneA[p]) { aloneA[p] = alone('a', p); if (aloneA[p] === said.a.noValue) noValue++ } if (!(p & 1023)) await w.slice() }
     for (let q = 0; q < nB; q++) { if (pairB[q] < 0 && !aloneB[q]) { aloneB[q] = alone('b', q); if (aloneB[q] === said.b.noValue) noValue++ } if (!(q & 1023)) await w.slice() }
-    return { pairA, pairB, how, aloneA, aloneB, byId, bySecond, byName, byRoot, unsure, unsureName, noValue }
+    return { pairA, pairB, how, aloneA, aloneB, byId, bySecond, byName, byRoot, rootById, unsure, unsureName, noValue }
   }
   // Two values the same as stored (the common case, so it is tried first).
   const sameRaw = (x, y) => x === y || (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((v, i) => v === y[i])) || (isObj(x) && isObj(y) && x['#sha256'] === y['#sha256'] && x.length === y.length)
@@ -3360,7 +3551,8 @@
   // How a pair was matched, as its row says it: by its id, by the second step (its value), by its name in place of a key it
   // has no value of, or as the root business unit (or its default team).
   const HOW = ['', 'id', 'second', 'name', 'root'], ROOT_WORDS = { businessunit: 'the root business unit', team: "the root business unit's team" }
-  // Id only paired nothing although both sides have records: they were probably made in each environment separately.
+  // Id only paired nothing although both sides have records: they were probably made in each environment separately (not
+  // said when the root's pair has the same id).
   const noIdsLine = (T) => `No record of ${T.label} has the same id in both environments: they were probably made in each one separately. Match them by ${T.instead} in the table's settings.`
   // One table compared: a row per record (pairs in this environment's order, then the snapshot's records left alone),
   // the counts, the columns that differ with how many records, and what the notes need (st.*).
@@ -3384,7 +3576,7 @@
     tr.cols = differCols(T, P.nCol)
     tr.steps = { byId: M.byId, bySecond: M.bySecond, byName: M.byName, byRoot: M.byRoot }
     tr.stats.unsure = M.unsure; tr.stats.unsureName = M.unsureName; tr.stats.noValue = M.noValue
-    if (T.match.by === 'id' && !M.byId && c.a && c.b) tr.noIds = noIdsLine(T)
+    if (T.match.by === 'id' && !M.byId && !M.rootById && c.a && c.b) tr.noIds = noIdsLine(T)
   }
 
   // ---- very large tables: counted, not kept
@@ -3396,7 +3588,7 @@
   // never through another table's matching.
   // A record's flags, and its status (the low 3 bits: the same, different, alone or couldn't compare; above them, why it
   // is alone).
-  const HAS = 1, BYID = 2, SECOND = 4, WANT = 8, GROUP = 16, ROOT = 32, NAMED = 64   // has a match value; paired by id; by its value; its line is wanted; its value is used by records left on both sides; paired as the root; its value is its name (no key)
+  const HAS = 1, BYID = 2, SECOND = 4, WANT = 8, GROUP = 16, ROOT = 32, NAMED = 64, LOOSE = 128   // has a match value; paired by id; by its value; its line is wanted; its value is used by records left on both sides; paired as the root; its value is its name (no key); a lookup of it can't be compared by its fingerprint alone (looseValue)
   // A record's identity into t (an Int32Array of 6): its id's 128 bits (a GUID's hex digits, checked when read), with an
   // elastic table's partition by its hash with the two seeds (a side without the partition column: none, the same for
   // each of its records, as a kept table's identity is then its id alone).
@@ -3408,19 +3600,21 @@
   const SAME = 1, DIFF = 2, ONLY = 3, ERR = 4
   const R_NOVALUE = 1, R_PARTIAL = 2, R_NOID = 3, R_NOKEY = 4, R_NEITHER = 5, R_BYID = 6
   // One side's records of a counted table, in typed arrays: each one's identity (its id's 128 bits; for an elastic table,
-  // its partition's hash too, in the match value's place), the hash of its match value (mv), its fingerprint (fp), its
-  // flags and status, and for this environment's records, the order they were read in (ord) and the snapshot's record its
-  // value paired it with (pb); its place found by its identity in slots at least twice as many as the records (open
-  // addressing, from a hash with a seed taken at random). The snapshot's side has room for the records its header counts;
-  // this environment's grows as they come (grows). (Its arrays' bytes are in the memory guard's own count, held.)
+  // its partition's hash too, in the match value's place), the hash of its match value (mv), its fingerprint (fp; with
+  // split, a table with lookups that can be loose: those lookups' and, in fs, its other values'), its flags and status,
+  // and for this environment's records, the order they were read in (ord) and the snapshot's record its value paired it
+  // with (pb); its place found by its identity in slots at least twice as many as the records (open addressing, from a
+  // hash with a seed taken at random). The snapshot's side has room for the records its header counts; this
+  // environment's grows as they come (grows). (Its arrays' bytes are in the memory guard's own count, held.)
   const arrBytes = (list) => list.reduce((n, x) => n + (x ? x.byteLength : 0), 0)
   class DataIndex {
-    constructor(n, pair = false, grows = false) { this.pair = pair; this.grows = grows; this.n = 0; this.max = 0; this.seed = seed32(); this.room(Math.max(16, n)) }
-    bytes() { return arrBytes([this.id, this.mv, this.fp, this.fl, this.st, this.ord, this.pb, this.slots]) }
+    constructor(n, pair = false, grows = false, split = false) { this.pair = pair; this.grows = grows; this.split = split; this.n = 0; this.max = 0; this.seed = seed32(); this.room(Math.max(16, n)) }
+    bytes() { return arrBytes([this.id, this.mv, this.fp, this.fs, this.fl, this.st, this.ord, this.pb, this.slots]) }
     // Room for n records: the arrays made again with what they hold, and each record put in its new slot.
     room(n) {
       const was = this.bytes(), keep = (old, A, k) => { const x = new A(k * n); if (old) x.set(old.subarray(0, k * this.n)); return x }
       this.id = keep(this.id, Int32Array, 4); this.mv = keep(this.mv, Int32Array, 2); this.fp = keep(this.fp, Int32Array, 2); this.fl = keep(this.fl, Uint8Array, 1); this.st = keep(this.st, Uint8Array, 1)
+      if (this.split) this.fs = keep(this.fs, Int32Array, 2)
       if (this.grows) { this.ord = keep(this.ord, Int32Array, 1); this.pb = keep(this.pb, Int32Array, 1) }
       let cap = 16
       while (cap < 2 * n) cap *= 2
@@ -3497,19 +3691,53 @@
   //     snapshot's left alone), and the lines they need flagged;
   //   readSpool(), then, when needsFile(), wants(place) and takeB(place, values) for the file's second pass;
   //   finish(tr): the rows, each pair listed compared in full by the kept table's rules (pairer), and the counts.
+  // A pair whose fingerprints differ is Different, unless only its lookups that can be loose differ and one of them is
+  // loose (looseValue): such a pair is compared in full too, past the cap by those lookups alone (their values here kept
+  // as text in judge until the file's second pass gives the snapshot's), so the counts are a kept table's whatever the cap.
   function countTable(T, tb, ta, w, { cap = CONFIG.dataListCap, expect = 0 } = {}) {
     const by = T.match.by, keyed = by === 'key' || by === 'name' || by === 'cols', values = keyed || by === 'auto', elastic = by === 'partition', rootP = rootIds(T, w)
+    // (the lookups that can be loose, by the tables they point to: every one when lookups go by name; uc marks their places;
+    // a table without any keeps one fingerprint, as before)
+    const canLoose = (x) => { const to = [...(x.a.to || []), ...(x.b.to || [])]; return T.lookups === 'name' || !to.length || to.some((n) => n === 'transactioncurrency' || ENV_DATA.has(n)) }
+    const looks = T.cols.filter((x) => x.lookup && canLoose(x)), uc = Uint8Array.from(T.cols, (x) => (looks.includes(x) ? 1 : 0)), split = looks.length > 0, roots = !!(w.ctxA.rootBu && w.ctxB.rootBu)
     // (matched by a key, the name or columns, every record here is left after the same id: room for those expected at
     // once, so the index isn't made again and again as they come, the last time for millions of records at once)
-    let B = new DataIndex(tb.n, elastic), L = new DataIndex(keyed ? expect : 1024, elastic, true), V = values ? new ValueTable(Math.max(tb.n, expect)) : null
-    const fps = [seed32(), seed32()], mvs = [seed32(), seed32()], byCode = !!(w.ctxA.currencies && w.ctxB.currencies), t = new Int32Array(6), f = new Int32Array(2), mh = new Int32Array(2)
+    let B = new DataIndex(tb.n, elastic, false, split), L = new DataIndex(keyed ? expect : 1024, elastic, true, split), V = values ? new ValueTable(Math.max(tb.n, expect)) : null
+    const fps = [seed32(), seed32()], mvs = [seed32(), seed32()], byCode = !!(w.ctxA.currencies && w.ctxB.currencies), t = new Int32Array(6), f = new Int32Array(2), fS = split ? new Int32Array(2) : null, mh = new Int32Array(2)
     const at = (cols) => cols.findIndex((c) => c.n === 'partitionid') + 1, piA = elastic ? at(ta.cols) : 0, piB = elastic ? at(tb.cols) : 0
     const c = { a: 0, b: 0, diff: 0, onlyA: 0, onlyB: 0, error: 0, same: 0 }
-    // cand: pairs by id found different, with their line here; aText, bText: lines by place (this environment's records
+    // cand: pairs by id found different, with their line here (root: the root's pair, its id copied, kept whatever the cap;
+    // full: compared in full by its lookups when it isn't listed); aText, bText: lines by place (this environment's records
     // left; the snapshot's), only those listed.
     const cand = [], aText = new Map(), bText = new Map(), wantA = new Set(), listA = [], listB = []
-    let ord = 0, dup = 0, byId = 0, bySecond = 0, byName = 0, byRoot = 0, unsure = 0, unsureName = 0, noValue = 0, kept = 0, wantB = 0, sp = [], spLen = 0, gz = null
+    let ord = 0, dup = 0, byId = 0, bySecond = 0, byName = 0, byRoot = 0, rootById = false, unsure = 0, unsureName = 0, noValue = 0, kept = 0, wantB = 0, sp = [], spLen = 0, gz = null
+    // The pairs past the cap compared in full: judge, the texts of their lookups here, one for the records whose lookups
+    // have the same values (seen: the texts met lately); uB, each pair's text at the snapshot's record's place (its place
+    // in judge + 1; -1 until its text is read from the spool); looseL, judgeA: the pairs by value among them (this
+    // environment's places, and the snapshot's); waiting: how many the file's second pass compares; jHeld: what they hold,
+    // for the memory guard.
+    let judge = [], uB = null, waiting = 0, jHeld = 0
+    const seen = new Map(), looseL = [], judgeA = new Map(), wl = { ...w, matched: new Map() }
     const ident = (line, pi) => identInto(t, line, pi, mvs)
+    // A lookup's value whose comparison its fingerprint can't settle alone, as lookupDiff compares it: a currency without
+    // its code here, a user, team, business unit, queue or calendar without its name (a business unit when a root business
+    // unit isn't known), another table's record without its name when lookups go by name. A record with one is LOOSE.
+    const looseValue = (v, ctx) => { const x = v[0]; return x === 'transactioncurrency' ? !(byCode && ctx.currencies.get(v[1])) : ENV_DATA.has(x) ? !v[2] || (x === 'businessunit' && !roots) : x !== 'organization' && T.lookups === 'name' && !v[2] }
+    const loose = (line, side) => { const ctx = side === 'a' ? w.ctxA : w.ctxB; for (const x of looks) { const v = line[side === 'a' ? x.ia : x.ib]; if (v != null && looseValue(v, ctx)) return LOOSE } return 0 }
+    // (fingerprints at places i and j alike; a pair the same: both fingerprints, with split; one whose other values are the
+    // same, a lookup of either loose: compared in full)
+    const eq2 = (a, i, b, j) => a[2 * i] === b[2 * j] && a[2 * i + 1] === b[2 * j + 1]
+    const sameAt = (fa, sa, i, X, j) => eq2(fa, i, X.fp, j) && (!split || eq2(sa, i, X.fs, j))
+    const judged = (sa, i, X, j, fl) => split && eq2(sa, i, X.fs, j) && !!(fl & LOOSE)
+    // A pair past the cap to compare in full: its lookups here (text: null until read from the spool), at the snapshot's
+    // record's place k.
+    const lookText = (line) => JSON.stringify(looks.map((x) => line[x.ia]))
+    const textAt = (text) => {
+      let u = seen.get(text)
+      if (u === undefined) { if (seen.size >= 4096) seen.clear(); u = judge.length; judge.push(text); seen.set(text, u); const b = 2 * text.length + 100; held += b; jHeld += b }
+      return u + 1
+    }
+    const later = (k, text) => { if (!uB) { uB = new Int32Array(B.n); held += uB.byteLength; jHeld += uB.byteLength } uB[k] = text == null ? -1 : textAt(text); waiting++ }
     // A record's match value hashed into mh: its flags (HAS, and NAMED when the value is its name), 0 when it has none.
     const valueHash = (line, side) => { const v = matchValue(T.match[side], line); if (v == null) return 0; mh[0] = murmur32(v, mvs[0]); mh[1] = murmur32(v, mvs[1]); return nameValue(v) ? HAS | NAMED : HAS }
     const slotOf = (X, p) => V.at(X.mv[2 * p], X.mv[2 * p + 1])
@@ -3523,7 +3751,8 @@
       if (p === -1) return false                       // (a record given twice: the snapshot's records of this table aren't valid)
       if (p === -4) return 'a record line isn\'t valid'
       if (p < 0) return true                           // (more records than its header counts: the file is refused at its section's end)
-      fingerprint(T, v, 'b', w.ctxB, byCode, fps, B.fp, p)
+      fingerprint(T, v, 'b', w.ctxB, byCode, fps, B.fp, p, B.fs, uc)
+      if (split) B.fl[p] |= loose(v, 'b')
       const h = values ? valueHash(v, 'b') : 0
       if (h) { B.mv[2 * p] = mh[0]; B.mv[2 * p + 1] = mh[1]; B.fl[p] |= h; V.nb[V.at(mh[0], mh[1], true)]++ }
       return true
@@ -3535,12 +3764,21 @@
         const k = B.place(t)
         if (k >= 0) {
           if (B.fl[k] & BYID) { dup++; return }       // (read twice: counted once)
-          B.fl[k] |= BYID; byId++; c.a++
+          // (the root business unit, or its default team, whose id was copied to the other environment: paired by its id,
+          // and as the root: its name isn't compared, so it is always judged in full)
+          const root = !!rootP && rootP[0] === rootP[1] && line[0] === rootP[0]
+          B.fl[k] |= BYID; c.a++
+          if (root) { byRoot++; rootById = true } else byId++
           const o = ord++
           if (values && valueHash(line, 'a')) V.na[V.at(mh[0], mh[1], true)]++
-          fingerprint(T, line, 'a', w.ctxA, byCode, fps, f, 0)
-          if (f[0] === B.fp[2 * k] && f[1] === B.fp[2 * k + 1]) { B.st[k] = SAME; c.same++ }
-          else { B.st[k] = DIFF; c.diff++; if (kept < cap) { cand.push({ o, a: JSON.stringify(line), k }); kept++ } }
+          fingerprint(T, line, 'a', w.ctxA, byCode, fps, f, 0, fS, uc)
+          if (sameAt(f, fS, 0, B, k)) { B.st[k] = SAME; c.same++ }
+          else {
+            B.st[k] = DIFF; c.diff++
+            const full = judged(fS, 0, B, k, B.fl[k] | (split ? loose(line, 'a') : 0))
+            if (root || kept < cap) { cand.push({ o, a: JSON.stringify(line), k, root, full }); if (!root) kept++ }
+            else if (full) later(k, lookText(line))
+          }
           return
         }
       }
@@ -3548,7 +3786,8 @@
       if (i === -1) { dup++; return }
       if (i < 0) throw new Error("its records couldn't be indexed")   // (never with Dataverse's ids: the table fails alone)
       c.a++; L.ord[i] = ord++; L.pb[i] = -1
-      fingerprint(T, line, 'a', w.ctxA, byCode, fps, L.fp, i)
+      fingerprint(T, line, 'a', w.ctxA, byCode, fps, L.fp, i, L.fs, uc)
+      if (split) L.fl[i] |= loose(line, 'a')
       const h = values ? valueHash(line, 'a') : 0
       if (h) { L.mv[2 * i] = mh[0]; L.mv[2 * i + 1] = mh[1]; L.fl[i] |= h; V.na[V.at(mh[0], mh[1], true)]++ }
       if (values) return spool(JSON.stringify(line))
@@ -3566,7 +3805,7 @@
         ident([root[0]], 0); const i = L.place(t)
         ident([root[1]], 0); const k = B.place(t)
         if (i >= 0 && k >= 0 && !(bl[k] & BYID)) {
-          const same = L.fp[2 * i] === B.fp[2 * k] && L.fp[2 * i + 1] === B.fp[2 * k + 1]
+          const same = sameAt(L.fp, L.fs, i, B, k)
           L.pb[i] = k; ll[i] |= SECOND | ROOT; bl[k] |= SECOND | ROOT; byRoot++
           L.st[i] = B.st[k] = same ? SAME : DIFF; c[same ? 'same' : 'diff']++
         }
@@ -3583,10 +3822,11 @@
           const s = slotOf(L, i)
           if (!V.lb[s]) continue
           if (V.na[s] === 1 && V.nb[s] === 1) {
-            const k = V.fb[s], same = L.fp[2 * i] === B.fp[2 * k] && L.fp[2 * i + 1] === B.fp[2 * k + 1]
+            const k = V.fb[s], same = sameAt(L.fp, L.fs, i, B, k)
             L.pb[i] = k; ll[i] |= SECOND; bl[k] |= SECOND
             if (ll[i] & NAMED) byName++; else bySecond++
             L.st[i] = B.st[k] = same ? SAME : DIFF; c[same ? 'same' : 'diff']++
+            if (!same && judged(L.fs, i, B, k, ll[i] | bl[k])) looseL.push(i)
           } else { L.st[i] = ERR; ll[i] |= GROUP; c.error++; if (ll[i] & NAMED) unsureName++; else unsure++ }
         }
         for (let k = 0; k < n; k++) {
@@ -3635,6 +3875,9 @@
       if (rootP) {
         ident([rootP[0]], 0); const ri = L.place(t)
         if (ri >= 0 && (L.fl[ri] & ROOT) && (L.st[ri] & 7) !== SAME && !listA.some((x) => x.i === ri)) take({ i: ri })
+        // (or its pair by id, when its id was copied)
+        const rc = cand.find((x) => x.root)
+        if (rc && !listA.some((x) => x.c === rc)) take({ c: rc })
       }
       for (let k = 0; k < B.n && total < cap; k++) { if (!(k & 65535)) await slice(); if ((B.st[k] & 7) !== SAME && !(B.fl[k] & (BYID | SECOND))) { listB.push(k); total++ } }
       // (a value used by records left on both sides: the reason shows it as the first such record here has it)
@@ -3646,28 +3889,55 @@
         if (L.fl[x.i] & GROUP) first(L, x.i)
       }
       for (const k of listB) { want(k); if (B.fl[k] & GROUP) first(B, k) }
+      // (the pairs past the list that only their lookups can judge: by id, kept as candidates but not listed, records left
+      // here having taken their places; by value, their lines here from the spool)
+      if (split) {
+        const shown = new Set(listA.map((x) => x.c || x.i))
+        for (const x of cand) if (x.full && !shown.has(x)) later(x.k, lookText(JSON.parse(x.a)))
+        for (const i of looseL) if (!shown.has(i)) { judgeA.set(i, L.pb[i]); later(L.pb[i], null) }
+      }
     }
     // (Stop and the memory guard answer meanwhile; it ends once every line wanted is found: those listed come first)
     async function readSpool() {
       if (sp.length) await flush()
       const blob = gz ? await gz.close() : null
       gz = null
-      if (!blob || !wantA.size) return
-      let i = 0
+      if (!blob || (!wantA.size && !judgeA.size)) return
+      let i = 0, left = judgeA.size
       await readLines(blob, (line) => {
         if (!(i & 4095)) { dataHeapCheck(); if (stopReads) throw new StopError('The comparison was stopped.') }
-        if (wantA.has(i)) { aText.set(i, line); if (aText.size === wantA.size) return false }
+        if (wantA.has(i)) aText.set(i, line)
+        const k = judgeA.get(i)
+        if (k !== undefined) { uB[k] = textAt(lookText(JSON.parse(line))); left-- }
+        if (aText.size === wantA.size && !left) return false
         i++
       })
     }
-    const wants = (k) => k < B.n && !!(B.fl[k] & WANT)
+    const wants = (k) => k < B.n && (!!(B.fl[k] & WANT) || (!!uB && uB[k] !== 0))
     // A line of the snapshot's from the second pass: the record indexed at its place, or the file changed since.
     function takeB(k, v) {
       if (!wants(k)) return
       ident(v, piB)
       const id = B.id
       if (id[4 * k] !== t[0] || id[4 * k + 1] !== t[1] || id[4 * k + 2] !== t[2] || id[4 * k + 3] !== t[3] || (elastic && (B.mv[2 * k] !== t[4] || B.mv[2 * k + 1] !== t[5]))) throw fileError(GONE, { gone: true })
-      bText.set(k, JSON.stringify(v))
+      if (B.fl[k] & WANT) bText.set(k, JSON.stringify(v))
+      if (uB && uB[k]) { if (uB[k] > 0) judgeB(k, v, uB[k] - 1); waiting--; uB[k] = 0 }
+    }
+    // A pair past the cap compared in full by its lookups (its other values are the same): Different when one differs,
+    // else Couldn't compare when one can't be compared for certain, else the same, as pairer() judges a pair. (The text met
+    // last is read once for the records after it that share it.)
+    let lastU = -1, lastLa = null
+    function judgeB(k, v, u) {
+      const la = u === lastU ? lastLa : (lastLa = JSON.parse(judge[(lastU = u)]))
+      let st = 'same'
+      for (let j = 0; j < looks.length; j++) {
+        const x = lookupDiff(T, la[j], v[looks[j].ib], wl)
+        if (!x) continue
+        if (x.k !== 'unsure') { st = 'diff'; break }
+        st = 'error'
+      }
+      if (st === 'diff') return
+      c.diff--; c[st]++; B.st[k] = st === 'same' ? SAME : ERR
     }
     // The rows listed, in a kept table's shape (a and b: the lines themselves, not places), and the counts. A pair listed
     // is compared in full: one whose fingerprints differ only in how a lookup was shown can turn out the same (counted,
@@ -3691,7 +3961,7 @@
       let n = 0
       for (const x of listA) {
         if (!(++n & 255)) await slice()
-        if (x.c) { pair(x.c.a, need(bText, x.c.k), 'id'); continue }
+        if (x.c) { pair(x.c.a, need(bText, x.c.k), x.c.root ? 'root' : 'id'); continue }
         const i = x.i, a = need(aText, i), st = L.st[i] & 7, fl = L.fl[i]
         if (st === DIFF) pair(a, need(bText, L.pb[i]), fl & ROOT ? 'root' : fl & NAMED ? 'name' : 'second')
         else if (fl & GROUP) rows.push({ st: 'error', a, b: -1, by: '', why: group(slotOf(L, i)) })
@@ -3705,17 +3975,18 @@
       }
       Object.assign(tr, { counts: c, cols: differCols(T, P.nCol), steps: { byId, bySecond, byName, byRoot }, kept: false, counted: true, cap, listed: rows.length, capped: rows.length < c.diff + c.onlyA + c.onlyB + c.error, dup: (tr.dup || 0) + dup })
       tr.stats.unsure = unsure; tr.stats.unsureName = unsureName; tr.stats.noValue = noValue
-      if (by === 'id' && !byId && c.a && c.b) tr.noIds = noIdsLine(T)
+      if (by === 'id' && !byId && !rootById && c.a && c.b) tr.noIds = noIdsLine(T)
       drop()
     }
     // (let go: a table that failed or was stopped, or is done)
     function drop() {
-      held = Math.max(0, held - [B, L, V].reduce((n, X) => n + (X ? X.bytes() : 0), 0))
+      held = Math.max(0, held - [B, L, V].reduce((n, X) => n + (X ? X.bytes() : 0), 0) - jHeld)
       if (gz) gz.abort()
-      gz = null; B = L = V = null; sp = []; aText.clear(); bText.clear(); cand.length = 0
+      gz = null; B = L = V = null; sp = []; aText.clear(); bText.clear(); cand.length = 0; judge = []; uB = null; jHeld = 0; seen.clear(); judgeA.clear(); looseL.length = 0; lastU = -1; lastLa = null
     }
-    // (needsFile, after pick: whether any of the snapshot's lines is wanted; with none, no second pass over the file)
-    return { T, addB, addA, resolve, pick, readSpool, wants, takeB, finish, drop, needsFile: () => wantB > 0 }
+    // (needsFile, after pick: whether any of the snapshot's lines is wanted, or compared past the cap; with none, no second
+    // pass over the file)
+    return { T, addB, addA, resolve, pick, readSpool, wants, takeB, finish, drop, needsFile: () => wantB > 0 || waiting > 0 }
   }
   // Why a table wasn't compared, as the overview says it across its numbers (the same words while a run lasts).
   // snapB: the snapshot's own environment name.
@@ -6242,6 +6513,26 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
         const bItems = B.items.filter((x) => inScopeItem(x, scope)).map((x) => ({ ...x, sols: x.sols.filter((u) => scope.solutions.includes(u)) }))
         const cut = (side) => ({ ...side, items: side.items.filter((x) => x.absent || inScopeType(x, scope)) })
         const A = cut(await readSide(scope, Object.assign((w, f) => readReport(w, f), { org: e0Named }), bItems.map((x) => ({ k: x.k, code: x.code, kind: x.kind }))))
+        // A snapshot saved by an earlier version read neither the parts that no list names (through the components they
+        // belong to) nor the global choices among the unmanaged changes, so this environment's are compared as that version
+        // read them: a part is held only by the solutions that list it (and those the snapshot says hold it too); one that
+        // none of them holds, that isn't an unmanaged change and that the snapshot doesn't have is left out, and so is a
+        // global choice changed outside the compared solutions that the snapshot doesn't have (not "Only in" here). A note
+        // counts them (cvNotes). This side, as compared (Snapshot of this environment saves it), then says it doesn't hold
+        // them either.
+        let leftOut = 0
+        if (!B.parts || !B.choices) {
+          if (!B.parts) A.parts = false
+          if (!B.choices) A.choices = false
+          const bBy = new Map(bItems.map((x) => [matchKey(x), x]))
+          A.items = A.items.filter((x) => {
+            const b = bBy.get(matchKey(x))
+            if (!B.parts && x.via) x.sols = x.sols.filter((u) => !x.via.includes(u) || (!!b && b.sols.includes(u)))
+            const out = !b && !x.sols.length && ((!B.parts && !!x.via && !x.direct) || (!B.choices && x.code === 9 && !!x.direct))
+            if (out) leftOut++
+            return !out
+          })
+        }
         // Both sides as a snapshot keeps them: a value over the limits as its fingerprint (also a snapshot saved with other
         // limits, by an earlier version).
         // (a snapshot saved by an earlier version: web resources over 100,000 characters may be fingerprints in it)
@@ -6251,7 +6542,7 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
         progress('Comparing…', 96)
         await sleep(0)
         cmp = { A, B: SB, rows: compareSides(A, SB), scope, seconds: (performance.now() - t0) / 1000, requests, solsA: new Map(A.solutions.map((s) => [s.unique, s])), solsB: new Map(SB.solutions.map((s) => [s.unique, s])),
-          nameA: A.env.name, nameB: B.env.name === A.env.name ? `${B.env.name} (snapshot)` : B.env.name }
+          nameA: A.env.name, nameB: B.env.name === A.env.name ? `${B.env.name} (snapshot)` : B.env.name, leftOut }
         cmp.langs = sharedLangs(A, SB)
         cmp.hasDirect = cmp.rows.some((r) => r.status === 'direct'); cmp.hasError = cmp.rows.some((r) => r.status === 'error' || r.status === 'review')
         Object.assign(cmp, shortNames(cmp.nameA, cmp.nameB)); cvNameA = cmp.nameA
@@ -6384,8 +6675,8 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
     SchemaName: 'schema name', Targets: 'tables it can point to', configuration: 'configuration', attributes: 'columns', version: 'version', patch: 'patch', publisher: 'publisher' })
   const propLabel = (k) => PROP_LABEL[k] || (/^[A-Z][a-z]/.test(k) ? k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase() : k)
   // More words for the comparison's pages and the scan's details: the all-lower-case names Dataverse gives a form's, a
-  // view's, a process's, a web resource's and a plug-in step's columns, which have no capitals to split, each from the
-  // name Microsoft's table reference gives it, in plain words.
+  // view's, a process's, a web resource's and a plug-in step's columns, and a step image's step, which have no capitals
+  // to split, each from the name Microsoft's table reference gives it, in plain words.
   const PROP_MORE = dict({ ancestorformid: 'parent form', canbedeleted: 'can be deleted', formactivationstate: 'form state', formpresentation: 'presentation', isairmerged: 'merged with updated layout',
     iscustomizable: 'customizable', isdefault: 'default', isdesktopenabled: 'shown on desktop', istabletenabled: 'shown on tablets', objecttypecode: 'table', uniquename: 'unique name', formjson: 'layout (JSON)',
     returnedtypecode: 'table', querytype: 'view type', isquickfindquery: 'Quick Find view', isprivate: 'private', columnsetxml: 'column set', advancedgroupby: 'grouped by', offlinesqlquery: 'offline query',
@@ -6402,7 +6693,7 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
     stage: 'execution stage', supporteddeployment: 'deployment', invocationsource: 'invocation source', filteringattributes: 'columns that start it', sdkmessageid: 'message', sdkmessagefilterid: 'message filter',
     eventhandler: 'event handler', eventhandlertypecode: 'event handler type', plugintypeid: 'plug-in type', impersonatinguserid: 'impersonating user', canbebypassed: 'can be bypassed',
     canusereadonlyconnection: 'read-only connection', enablepluginprofiler: 'plug-in profiler enabled', eventexpander: 'event expander', fxexpressionid: 'Power Fx expression', powerfxruleid: 'Power Fx rule',
-    runtimeintegrationproperties: 'integration properties' })
+    runtimeintegrationproperties: 'integration properties', sdkmessageprocessingstepid: 'plug-in step' })
   // A name that means something else in each kind of component (its table), looked up first: a form's type is its form
   // type; a view's and a plug-in step's state their status (a process's stays On or off); a step's mode its execution mode.
   const PROP_KIND = dict({ systemform: dict({ type: 'form type' }), savedquery: dict({ statecode: 'status' }), sdkmessageprocessingstep: dict({ statecode: 'status', mode: 'execution mode' }) })
@@ -6995,12 +7286,16 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
     }
     const old = oldNote(cmp.nameB, cmp.B.takenOn)
     if (old) warn.push(old)
-    const review = result.findings.filter((f) => f.status === 'review').length, B = `<bdi>${esc(cmp.nameB)}</bdi>`
+    // (review: the components that couldn't be matched, on one side each; refs: those matched, with a lookup that
+    // points to a name more than one component has)
+    const review = result.findings.filter((f) => f.status === 'review' && !(f.a && f.b)).length, refs = result.findings.filter((f) => f.status === 'review' && f.a && f.b).length, B = `<bdi>${esc(cmp.nameB)}</bdi>`
     if (!cmp.B.nameCols) info.push({ k: 'older', html: `<b>The snapshot of ${B} was saved by an earlier version.</b> It doesn't keep the solutions that hold its components, the layer on top of its global choices, the workflows behind plug-in steps, or some names${review ? `, so ${plural(review, 'component')} couldn't be matched for certain` : ''}. Save a new one there for the most complete results.` })
     else {
       if (cmp.B.holders === null) info.push({ k: 'holders', html: `<b>The snapshot of ${B} doesn't say which solutions hold each component.</b> It was saved by an earlier version, so the layers of solutions that aren't compared are compared only on top. Save a new one there to compare them all.` })
       if (review) info.push({ k: 'review', html: `${plural(review, 'component')} couldn't be matched for certain: their ids differ, and more than one looks the same. They are under Couldn't compare.` })
     }
+    if (refs) info.push({ k: 'refs', html: `${plural(refs, 'component')} ${refs === 1 ? 'points' : 'point'} to another that can't be matched for certain: more than one has its name. ${refs === 1 ? 'It is' : 'They are'} under Couldn't compare.` })
+    if (cmp.leftOut) info.push({ k: 'earlier', html: `<b>Not compared: ${plural(cmp.leftOut, 'component')} of <bdi>${esc(cmp.nameA)}</bdi>.</b> The snapshot of ${B} was saved by an earlier version, which doesn't read the parts that no component list names (such as plug-in step images) or the global choices changed outside the compared solutions. Save a new one there to compare ${cmp.leftOut === 1 ? 'it' : 'them'}.` })
     const la = cmp.A.languages || [], lb = cmp.B.languages || [], only = [...la.filter((l) => !lb.includes(l)), ...lb.filter((l) => !la.includes(l))]
     if (la.length && lb.length && !la.some((l) => lb.includes(l))) info.push({ k: 'langs', html: "The two environments have no language in common, so labels aren't compared." })
     else if (only.length) info.push({ k: 'langs', html: `Labels are compared in the languages both environments have. Only in one of them: ${esc(only.join(', '))}.` })
@@ -7635,7 +7930,8 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
     // others one click away (Show the differences); too large to compare here; a value's note (decoded from base64, XML
     // laid out) with "N lines differ" under its name.
     const shown = new Set(x.open || [])
-    const diffRow = (k, i) => {
+    // (cx: what sits between the two values, ≠; for a property that couldn't be compared, the question mark)
+    const diffRow = (k, cx = 'ne') => {
       const va = M.a.get(k), vb = M.b.get(k)
       let xa = view(M.a, k), xb = view(M.b, k)
       if (!xa.image && !xb.image && xa.text === xb.text) [xa, xb] = asStored({ k, va, vb }, kind, { ma: M.a, mb: M.b })
@@ -7643,22 +7939,22 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
       const X = { a: xa, b: xb }, copy = { a: cp('a', k), b: cp('b', k) }, vnote = xa.note || xb.note || '', h = propHead(k, kind)
       if (xa.image || xb.image) {
         const im = (s) => sbsBox(s, side(s), X[s].image ? `<img class="rs-img" alt="${esc(`${name} in ${env(s)}`)}" src="${esc(X[s].image)}"><span class="rs-q2">${esc(X[s].text || '')}</span>` : esc(X[s].text || ''), { sr: env(s), copy: copy[s] })
-        return sbsRow({ ...h, L: im(L), R: im(R), cx: 'ne' })
+        return sbsRow({ ...h, L: im(L), R: im(R), cx })
       }
       const ta = xa.text || '', tb = xb.text || ''
       if (ta.length > BIG || tb.length > BIG) {
         const big = (s) => sbsBox(s, side(s), esc(clip5(X[s].text || '')), { sr: env(s), copy: copy[s] })
-        return sbsRow({ ...h, L: big(L), R: big(R), cx: 'ne', note: `Too large to compare here (${Math.max(ta.length, tb.length).toLocaleString()} characters). Copy it to compare it in another tool.` })
+        return sbsRow({ ...h, L: big(L), R: big(R), cx, note: `Too large to compare here (${Math.max(ta.length, tb.length).toLocaleString()} characters). Copy it to compare it in another tool.` })
       }
       if (!/\n/.test(ta + tb) && ta.length <= 200 && tb.length <= 200) {
         const w = { a: words(k, ta, va), b: words(k, tb, vb) }, j = { [L]: 0, [R]: 1 }, m = markBoth(w[L], w[R])
         const box = (s) => sbsBox(s, side(s), w[s] ? stored(k, s === 'a' ? ta : tb, s === 'a' ? va : vb, m[j[s]]) : nv, { sr: env(s), copy: copy[s] })
-        return sbsRow({ ...h, nw: vnote ? cap(vnote) : '', L: box(L), R: box(R), cx: 'ne' })
+        return sbsRow({ ...h, nw: vnote ? cap(vnote) : '', L: box(L), R: box(R), cx })
       }
       if (!shown.has(k)) return sbsRow({ ...h, nw: vnote ? cap(vnote) : '', span: `<button class="rs-shd" data-ik="${esc(k)}" aria-expanded="false" aria-label="${esc(`Show the differences in ${cap(cmpPropLabel(k, kind))}`)}">${icon('chevron', 16)}<span>Show the differences</span></button>`, cls: 'rs-dab' })
       if (/\r/.test(ta + tb)) markText.n++   // (a carriage return is marked in the lines: the legend says what the marks mean)
       const lv = sbsLines(ta ? ta.split('\n') : [], tb ? tb.split('\n') : [], { sides: [L, R], copy, sr: { a: env('a'), b: env('b') }, fold: ['cv', `${cv.gen}|${f.key}`, `p:${k}`] })
-      return sbsLongRow({ ...h, cx: 'ne', lines: lv.html, nw: [lv.words, vnote].filter(Boolean).join(' · '), code: true })
+      return sbsLongRow({ ...h, cx, lines: lv.html, nw: [lv.words, vnote].filter(Boolean).join(' · '), code: true })
     }
     // A property that is the same (quiet: its value once on each side, a grey = between them); a long one by its first line
     // and how many lines it has.
@@ -7689,10 +7985,13 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
     if (f.status === 'error' && !pair) body += has('a') || has('b') ? oneRows(has('a') ? 'a' : 'b') : ''
     else if (!pair) body += oneRows(has('a') ? 'a' : 'b')
     else if (f.status !== 'error' || !(f.a.noRead || f.b.noRead)) {
-      const ck = f.changedKeys || [], sk = [...M.a.keys()].filter((k) => M.b.has(k) && !ck.includes(k) && !per.has(k)).sort(cmpText)
+      // (uk: a lookup that couldn't be compared, as it points to a name more than one component has: its own group, as
+      // Compare data's columns that couldn't be compared)
+      const ck = f.changedKeys || [], uk = f.unsureKeys || [], sk = [...M.a.keys()].filter((k) => M.b.has(k) && !ck.includes(k) && !uk.includes(k) && !per.has(k)).sort(cmpText)
       if (!x.open) x.open = ck.filter((k) => { const t = (view(M.a, k).text || '') + (view(M.b, k).text || ''); return /\n/.test(t) || t.length > 400 }).slice(0, 3)
       for (const k of x.open) shown.add(k)
-      if (ck.length) body += sbsGroup('dif', plural(ck.length, 'property differs', 'properties differ')) + ck.map(diffRow).join('')
+      if (ck.length) body += sbsGroup('dif', plural(ck.length, 'property differs', 'properties differ')) + ck.map((k) => diffRow(k)).join('')
+      if (uk.length) body += sbsGroup('unk', plural(uk.length, "property couldn't be compared", "properties couldn't be compared")) + uk.map((k) => diffRow(k, 'unk')).join('')
       const sameG = () => sbsGroup('same', 'The same in both', plural(sk.length, 'property', 'properties'), true) + sk.map(sameRow).join('')
       if (!ck.length && f.status === 'same') body += sameG()
       else if (sk.length) body += sbsToggle('cvItemSame', x.same, `${x.same ? 'Hide' : 'Show'} the ${plural(sk.length, 'property', 'properties')} that ${sk.length === 1 ? 'is' : 'are'} the same`) + (x.same ? sameG() : '')
@@ -7777,10 +8076,12 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
     const normed = sides.map(([x, s]) => { const ctx = { otc: (s === 'A' ? cmp.A : cmp.B).otc || {}, langs: cmp.langs, own: f.byName ? lc(x.id) : '', ids: s === 'B' ? cmp.rows.ids : undefined }
       return new Map([...keep(x.props), ...keep(x.env)].map(([k, v]) => [k, k === 'OptionSet' && viaChoice(x) ? { IsGlobal: true, Name: v.Name, Options: '(compared on the choice itself)' } : normProp(k, v, ctx)])) })
     if (normed.length === 2) {   // as compared: only what both have, as the status was decided
-      const [ma, mb] = normed
+      const [ma, mb] = normed, pa = f.a.props || {}, pb = f.b.props || {}
       for (const k of [...ma.keys()]) if (!mb.has(k)) ma.delete(k)
       for (const k of [...mb.keys()]) if (!ma.has(k)) mb.delete(k)
       for (const k of ma.keys()) { const [p, q] = both(ma.get(k), mb.get(k)); ma.set(k, p); mb.set(k, q) }
+      // (a lookup on both sides: by what it points to, as compared)
+      if (cmp.rows.refs) for (const k of ma.keys()) if (has(pa, k) && has(pb, k) && isRef(pa[k]) && isRef(pb[k])) { const r = refPair(pa[k], pb[k], cmp.rows.refs); ma.set(k, r.a); mb.set(k, r.b) }
     }
     return sides.map(([x, s, order], i) => ({ msdyn_solutionname: SIDE[s], msdyn_order: order, msdyn_name: x.name, msdyn_solutioncomponentname: x.kind || f.kind || '',
       msdyn_componentjson: safeJson({ Attributes: [...normed[i]].map(([Key, Value]) => ({ Key, Value })) }),   // (exact numbers written back as numbers)
@@ -8592,9 +8893,13 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
     withBusy(async () => {
       try {
         saved = await saveDataSnapshot(choice, progress, { defs: dataDefOf, counts: runCounts(choice), table: liveTable })
-        // (a file without a single table read would hold nothing to compare: nothing is saved, and the window says why)
-        const why = saved.failed.map((x) => `${x.label} (${x.why})`).join(', ')
-        if (!saved.read) throw new Error(why ? `None of the chosen tables could be read: ${why}.` : `The chosen tables couldn't be found in this environment: ${someNames(saved.absent)}.`)
+        // (a file without a single table read would hold nothing to compare: nothing is saved, and the window says why: the
+        // tables that couldn't be read, and those read but past what a data snapshot holds, which couldn't be saved)
+        const why = (l) => l.map((x) => `${x.label} (${x.why})`).join(', '), unsaved = saved.failed.filter((x) => atDataLimit(x.why)), unread = saved.failed.filter((x) => !atDataLimit(x.why))
+        if (!saved.read) {
+          throw new Error(!saved.failed.length ? `The chosen tables couldn't be found in this environment: ${someNames(saved.absent)}.` : !unsaved.length ? `None of the chosen tables could be read: ${why(unread)}.`
+            : !unread.length ? `None of the chosen tables could be saved: ${why(unsaved)}.` : `None of the chosen tables could be saved. Couldn't be read: ${why(unread)}. Couldn't be saved: ${why(unsaved)}.`)
+        }
         downloadBlob(saved.name, saved.blob)
       } catch (e) { if (e instanceof StopError) stopped = true; else scanError = e.message; saved = null }
       finally {
@@ -8603,14 +8908,16 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
         else endRun(false, !!saved, () => {
           if (!saved) { renderResults(); endMini(false, "The snapshot wasn't saved", 'Select to see why'); return }
           restore(); setView('pick'); endMini(true, 'Snapshot saved', 'Select to open the window')
-          // (the tables that couldn't be read: how many, and their names when one or two; each reason folded under "Why",
-          // Dataverse's messages can be long)
-          const nf = saved.failed.length, failed = !nf ? '' : nf <= 2 ? ` ${andList(saved.failed.map((x) => x.label))} couldn't be read.` : ` ${plural(nf, 'table')} couldn't be read.`
+          // (the tables that couldn't be read, then those read but past what a data snapshot holds, which couldn't be saved:
+          // how many, and their names when one or two; each reason folded under "Why", in the same order, Dataverse's
+          // messages can be long)
+          const nf = saved.failed.length, unread = saved.failed.filter((x) => !atDataLimit(x.why)), unsaved = saved.failed.filter((x) => atDataLimit(x.why))
+          const said = (l, w) => (!l.length ? '' : l.length <= 2 ? ` ${andList(l.map((x) => x.label))} couldn't be ${w}.` : ` ${plural(l.length, 'table')} couldn't be ${w}.`), failed = said(unread, 'read') + said(unsaved, 'saved')
           const cap = saved.atCap.length ? ` ${andList(saved.atCap)} returned exactly ${PROVIDER_CAP.toLocaleString()} records, where some virtual tables stop: the snapshot may not hold them all.` : ''
           const twice = saved.twice.map((x) => ` ${x.label} was read with ${plural(x.n, 'record')} twice; each is saved once.`).join('')
-          // (the reasons folded right after the sentence that counts them, the rest after them)
+          // (the reasons folded right after the sentences that count them, the rest after them)
           toast(`Saved ${saved.name} (${fileSize(saved.blob.size)}, ${plural(saved.tables, 'table')}, ${plural(saved.records, 'record')}).${failed}`, { kind: failed || cap ? 'warn' : 'ok', sticky: true,
-            more: { label: nf === 1 ? 'Why' : 'Why, for each', items: saved.failed.map((x) => [x.label, x.why]), rest: `${cap}${twice} It holds these records' values: keep it as you keep exports of your data. In the other environment, choose Compare data, then open it under Compare with.`.trim() } })
+            more: { label: nf === 1 ? 'Why' : 'Why, for each', items: [...unread, ...unsaved].map((x) => [x.label, x.why]), rest: `${cap}${twice} It holds these records' values: keep it as you keep exports of your data. In the other environment, choose Compare data, then open it under Compare with.`.trim() } })
         })
       }
     }).then(() => { if (view === 'pick') renderPickBar() })
@@ -10846,7 +11153,12 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
       const w = dataSnapshotWriter(head)
       // (a pause every 15 ms: a kept table's lines can be a million)
       let t0 = performance.now()
-      for (let i = 0; i < read.length; i++) { const p = w.part(i); for (const l of read[i].lines) { await p.add(JSON.parse(l)); t0 = await pauseFrom(t0) } await p.done() }
+      for (let i = 0; i < read.length; i++) {
+        const p = w.part(i)
+        // (a record too long for a data snapshot: its reason speaks of its table, so the message names it)
+        try { for (const l of read[i].lines) { await p.add(JSON.parse(l)); t0 = await pauseFrom(t0) } } catch (e) { throw e.message === DATA_TOO_LONG ? new Error(`${read[i].def.label}: ${e.message}`) : e }
+        await p.done()
+      }
       const blob = await w.finish(), name = dataSnapshotName(A.env, A.takenOn)
       downloadBlob(name, blob)
       toast(`Saved ${name} (${fileSize(blob.size)}, ${plural(read.length, 'table')}, ${plural(read.reduce((n, x) => n + x.lines.length, 0), 'record')}). It holds these records' values: keep it as you keep exports of your data.`, { sticky: true })
@@ -11642,14 +11954,15 @@ h2[tabindex="-1"]:focus-visible{outline:2px solid #000;outline-offset:2px;border
     $('grid').setAttribute('aria-busy', 'false')
     if (!ok) {
       const session = /sign-in|session/i.test(scanError), file = running === 'data' && fileFault   // (a data snapshot that turned out not to be valid: its own message)
-      // (Save snapshot when no chosen table could be read or found here: why, table by table; Try again only when a reason
-      // can pass, such as Dataverse being busy, not after a refusal)
-      const unread = running === 'dataSnapshot' && /^(None of the chosen tables could be read|The chosen tables couldn't be found)/.test(scanError), again = !unread || canPass(scanError)
+      // (Save snapshot when no chosen table could be read, saved or found here: why, table by table; Try again only when a
+      // reason can pass, such as Dataverse being busy, not after a refusal or for a table a data snapshot can't hold)
+      const unread = running === 'dataSnapshot' && /^(None of the chosen tables could be (read|saved)|The chosen tables couldn't be found)/.test(scanError), again = !unread || canPass(scanError)
+      const unsaved = unread && /^None of the chosen tables could be saved/.test(scanError)
       if (cmpm) lvHead()
       else { $('resTitle').textContent = failTitle(); $('resTitle').title = ''; $('st').textContent = scanScope }
       $('banners').innerHTML = ''; $('rows').innerHTML = ''
       $('empty').hidden = false
-      $('empty').innerHTML = `<div class="ic bad">${stIcon('err', 28)}</div><b>${session ? 'Your sign-in has expired' : file ? "Couldn't read the data snapshot" : unread ? "Couldn't read the chosen tables" : "Couldn't read the environment"}</b>
+      $('empty').innerHTML = `<div class="ic bad">${stIcon('err', 28)}</div><b>${session ? 'Your sign-in has expired' : file ? "Couldn't read the data snapshot" : unsaved ? "Couldn't save the chosen tables" : unread ? "Couldn't read the chosen tables" : "Couldn't read the environment"}</b>
         <div style="max-width:560px">${session || file || unread ? esc(scanError) : "Dataverse didn't respond to one of the requests. This is usually temporary, so try again in a moment."}</div>
         ${session || file || unread ? '' : `<details><summary>${icon('chevron', 12)} Details</summary><div class="err-box">${esc(scanError)}</div></details>`}
         <div class="acts"><button class="btn${again ? '' : ' primary'}" id="errBack">${icon('back', 20)} Change selection</button>${again ? `<button class="btn primary" id="errAgain">${icon('refresh', 20)} Try again</button>` : ''}</div>`
