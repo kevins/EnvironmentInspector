@@ -1413,11 +1413,12 @@
     const partJobs = partReads(listedIds, { spec: idsOf, parents: true, control: cc && cc.EntitySetName && cc.PrimaryIdAttribute ? { set: cc.EntitySetName, pk: cc.PrimaryIdAttribute } : null,
       found: (code, r, p, s) => { const k = `${code}|${lc(r[s.pk])}`; for (const root of listed.get(p) || []) { if (!(listed.get(k) || new Set()).has(root)) hold(via, k, root); hold(listed, k, root) } } })
     // 2. Every component whose top layer is unmanaged, when asked: the scan's sweep, unmanaged-only components included; and
-    // the global choices (choiceDirect), which have no row of their own with a solutionid for the sweep to find: a choice
-    // that isn't managed (IsManaged) has only the Active layer, and the managed ones changed here are those the Default
-    // solution's summary flags as customized, as the scan finds them (its step 2), each confirmed by its layers when its
-    // definition is read (confirm). An empty answer is checked as the scan checks it (the summary always lists tables). A
-    // failure is named, and global choices are then "Couldn't compare", not missing (unread).
+    // the global choices (choiceDirect), which have no row of their own with a solutionid for the sweep to find:
+    // those that aren't managed (IsManaged), and the managed ones the Default solution's summary flags as customized,
+    // as the scan finds them (its step 2), each confirmed by its layers when its definition is read (confirm). (A
+    // choice that isn't managed can sit only in the hidden Basic solution, with no Active layer: the sweep leaves such
+    // a component of any other type out too.) An empty answer is checked as the scan checks it (the summary always
+    // lists tables). A failure is named, and global choices are then "Couldn't compare", not missing (unread).
     const direct = new Set(), choiceDirect = new Set(), confirm = new Set(), sweep = scope.direct ? [...types.entries()].filter(([code, ty]) => ty.table && wanted(code) && (METADATA[code] || swept.has(ty.table))) : []
     const choiceById = new Map()
     let choiceJob = null
@@ -1425,7 +1426,7 @@
     const sweepChoices = async () => {
       try {
         const rows = await choiceDefs()
-        for (const o of rows) if (o.IsManaged === false) choiceDirect.add(lc(o.MetadataId))
+        for (const o of rows) if (o.IsManaged === false) { const id = lc(o.MetadataId); choiceDirect.add(id); confirm.add(id) }
         if (!rows.some((o) => o.IsManaged === true)) return
         const flagged = (await getAll(`msdyn_solutioncomponentsummaries?$filter=(msdyn_solutionid eq ${DEFAULT}) and (msdyn_componenttype eq 9) and (msdyn_hasactivecustomization eq 'true') and (msdyn_ismanaged eq 'true')&$select=msdyn_objectid,msdyn_componenttype`))
           .filter((s) => codeOf(s.msdyn_componenttype) === 9 && GUID.test(String(s.msdyn_objectid))).map((s) => lc(s.msdyn_objectid))
@@ -1650,7 +1651,8 @@
     })
     // Global choices: two requests for all of them (the Web API can't filter them). A choice has no row with a solutionid:
     // its layer on top comes from its layers, one request each (about a tenth of a second); one that can't be read stays
-    // not known. A choice that isn't managed (IsManaged) has only the Active layer: its layers aren't read.
+    // not known. A choice that isn't managed is read too: it can sit only in the hidden Basic solution, with no Active
+    // layer.
     if (byCode.has(9)) {
       part(0.46, 0.5, 1 + byCode.get(9).length)
       try {
@@ -1660,8 +1662,7 @@
       tick('choices', 1)
       const solByU = new Map([...inv.solById.values()].map((s) => [s.unique, s])), choiceFails = []
       const choices = [...items.values()].filter((x) => x.code === 9 && !x.noRead && GUID.test(x.id || ''))
-      for (const x of choices) if (x.managed === false) { x.top = { active: true }; tick('the layers on top of choices', 1) }
-      await pool(choices.filter((x) => x.managed !== false), CONFIG.concurrency, async (x) => {
+      await pool(choices, CONFIG.concurrency, async (x) => {
         try {
           const t = (await getAll(`msdyn_componentlayers?$select=msdyn_solutionname,msdyn_order&$filter=(msdyn_componentid eq '${x.id}' and msdyn_solutioncomponentname eq 'OptionSet')`)).reduce((m, l) => (!m || l.msdyn_order > m.msdyn_order ? l : m), null)
           const s = t && solByU.get(t.msdyn_solutionname)
@@ -1671,9 +1672,10 @@
         tick('the layers on top of choices', 1)
       })
       if (choiceFails.length) inv.failed.push(`The layers on top of ${plural(choiceFails.length, 'global choice')}: ${choiceFails[0]}`)
-      // A choice the solution summary flagged (it flags more than unmanaged layers) is an unmanaged change only when its
-      // layers show the Active layer on top; one that doesn't stays only where something else asked for it (a chosen
-      // solution holds it, or the other side has it). One whose layers couldn't be read stays: "Couldn't compare".
+      // A choice the sweep found (one the solution summary flagged, as it flags more than unmanaged layers, or one that
+      // isn't managed, which can sit only in Basic) is an unmanaged change only when its layers show the Active layer on
+      // top; one that doesn't stays only where something else asked for it (a chosen solution holds it, or the other
+      // side has it). One whose layers couldn't be read stays: "Couldn't compare".
       for (const x of choices) {
         if (!inv.confirm || !inv.confirm.has(x.k) || x.noRead || (x.top && x.top.active)) continue
         if (meta(x.k).sols.size || inv.asked.has(x.k)) x.direct = false

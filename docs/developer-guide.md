@@ -587,7 +587,7 @@ from its own folder, so `node <path>/build-bookmarklet.mjs` works from any folde
 it prints one line, for example:
 
 ```text
-bookmarklet 2.0.1: 302587 characters (708.5 KB unpacked)
+bookmarklet 2.0.2: 302575 characters (708.4 KB unpacked)
 ```
 
 The first number is the length of the link; the second the size of the minified code that the link carries
@@ -7488,8 +7488,8 @@ component's own row, or for tables, columns, keys, relationships and global choi
 the Active solution for an unmanaged layer on top, otherwise the managed solution whose layer is on top. Two components
 whose definitions match and whose top layers are the same solution are the same; a solution at another version is a
 difference of the solution itself, shown once on its own row ([11.6](#116-running-a-comparison)). Layers are read only
-where nothing else names the layer on top, for managed global choices (one request each; one that isn't managed has
-only the Active layer, [11.3](#113-reading-one-side-readside)), and for a component whose *Layers* tab is opened
+where nothing else names the layer on top, for global choices (one request each,
+[11.3](#113-reading-one-side-readside)), and for a component whose *Layers* tab is opened
 ([11.7](#117-the-results-and-the-details)).
 
 **Why a snapshot file.** Environment Inspector runs in one page, signed in to one environment. A snapshot saved in the other
@@ -7687,10 +7687,11 @@ whether it read the parts that no list names and the global choices among the un
   `GlobalOptionSetDefinitions`: the Web API can't filter them). A choice has no row with a `solutionid`, so its layer on
   top comes from its layers: one `msdyn_componentlayers` request per choice (about a tenth of a second each),
   `CONFIG.concurrency` at a time, keeping the layer with the highest order (the Active layer as `{ active: true }`). A
-  choice that isn't managed (`managed` false) was made in the environment and has only the Active layer: its top is
-  `{ active: true }`, and its layers aren't read. A choice whose layers can't be read gets `noRead`, and one line in
-  `failed` counts them ("The layers on top of 3 global choices: *reason*"). A managed choice that step 3 took from the
-  solution summary (`confirm`; the summary flags more than unmanaged layers) is an unmanaged change only when its
+  choice that isn't managed (`managed` false) is read too: it can sit only in the hidden Basic solution, with no Active
+  layer. A choice whose layers can't be read gets `noRead`, and one line in `failed` counts them ("The layers on top of
+  3 global choices: *reason*"). A choice that step 3 took into the unmanaged changes (`confirm`: a managed one the
+  solution summary flags, as the summary flags more than unmanaged layers, or one that isn't managed, which can sit only
+  in Basic, as a component of any other type can, which the sweep leaves out) is an unmanaged change only when its
   layers show the Active layer on top; otherwise it is dropped, or kept without `direct` when a chosen solution holds
   it or the other side asked for it (`asked`). One whose layers can't be read stays, *Couldn't compare*.
 * **Every other type**: its own rows, by id, 50 per request (fewer for large rows: 20 for forms, web resources,
@@ -10401,7 +10402,7 @@ CC32a, as a duplicate detection rule's condition is now held also by the solutio
 None was loosened.
 
 How the harness runs them: `check` runs every offline check of the tool, the scan's, both comparisons' and the
-redesign's (809 in all); `datacheck` runs Compare data's alone (with MA1 to MA5); `datapick` only the choice screen's,
+redesign's (810 in all); `datacheck` runs Compare data's alone (with MA1 to MA5); `datapick` only the choice screen's,
 `dataview` only the results', and `datacount` only the very large tables' engine checks; `e1check`, `e2check` and
 `e3check` run those of Compare environments' overview, lists and component pages alone, `sbsview` those of the
 side-by-side parts (`sbslong` only its long values), `pickhead` those of the choice screens' header, `hdlayout` Compare
@@ -10578,7 +10579,7 @@ node build-bookmarklet.mjs
 ```
 
 `npm run build` does the same as the second line. The last line of the output gives the version and the sizes, for
-example `bookmarklet 2.0.1: 302587 characters (708.5 KB unpacked)`.
+example `bookmarklet 2.0.2: 302575 characters (708.4 KB unpacked)`.
 
 ### 14.1 `build-bookmarklet.mjs` step by step
 
@@ -10695,7 +10696,7 @@ page.
 | --- | --- |
 | The window | The tooltip of the title "Environment Inspector": "Environment Inspector 2.0.1" |
 | The console | `window.__environmentInspector.version` |
-| The install page | The footer: "Version 2.0.1 · built 2026-12-01 · 295.5 KB link (708.5 KB unpacked)" |
+| The install page | The footer: "Version 2.0.2 · built 2026-12-13 · 295.5 KB link (708.4 KB unpacked)" |
 | The build output | `bookmarklet 2.0.1: ...` |
 
 The exports do not carry it. Code pasted from `environment-inspector.js` without a build shows `__VERSION__` ([17.4](#174-running-the-code-without-the-favourite)).
@@ -11073,11 +11074,11 @@ results' Type column and bubbles are unchanged (they show types, not groups).
 Test every change in a development or test environment, never in production, in Edge with the developer tools open
 (F12). The repository holds no automated tests: the harness used during development is not part of the published
 project. It has two kinds of tests: offline checks that run the built tool in a headless Edge against made-up Contoso
-environments answered inside the browser (809 checks: the scan's, with both ways of its step 1 compared field by
+environments answered inside the browser (810 checks: the scan's, with both ways of its step 1 compared field by
 field, the comparisons' rules and windows, and the checks of their redesigned results, [12.19](#1219-how-it-is-tested)), and tests that
 drive a signed-in browser against a test environment. [16.9](#169-comparing-environments) and
 [12.19](#1219-how-it-is-tested) say what they cover for the comparisons. Its modes (`node docs_screenshots.mjs <mode>`, from `tests/`): `check`
-runs all 809 checks; narrower ones run a part while working, each also part of `check`: `scancheck` (the scan's),
+runs all 810 checks; narrower ones run a part while working, each also part of `check`: `scancheck` (the scan's),
 `paths` (the scan's two ways), `lyview` (the *Unmanaged layers* tab in the comparisons' look), `lyreaders` (the
 test-environment tests' readers of the scan's details, on the made-up screens), `sbsview` (the side-by-side parts),
 `cmpcheck` (*Compare environments*'), `cmpdup` (duplicate detection rules listed under the newer numbers 4414 and 4416),
@@ -11349,7 +11350,7 @@ When you are done, uninstall the two solutions from **Solutions**, the second on
 The comparison only reads, so it can be tested in any environment ([chapter 11](#11-comparing-environments)). Use a
 solution of your own first: a small scope keeps each test short. To compare an environment with itself, save a
 snapshot there and compare with it at once. During development, the comparison was checked offline, on made-up
-Contoso environments answered inside the browser (74 checks of its own: BB for the window, CC for the rules, DD for the
+Contoso environments answered inside the browser (75 checks of its own: BB for the window, CC for the rules, DD for the
 runs, EE for the lists and details, FF for the other solutions; its saved selections are among the HH checks, and the
 redesigned results' checks, shared with *Compare data*, are listed in [12.19](#1219-how-it-is-tested)), and in a test
 environment, compared with itself and with a snapshot of it; that harness is not published. Since 2.0.1, CC33a to
@@ -11593,7 +11594,7 @@ The build writes the three built files ([chapter 14](#14-building-and-packaging)
 
 ### 18.3 Check the link size
 
-The build's last line gives the link's length, for example `bookmarklet 2.0.1: 302587 characters (708.5 KB unpacked)`.
+The build's last line gives the link's length, for example `bookmarklet 2.0.2: 302575 characters (708.4 KB unpacked)`.
 The install page's footer gives it in kilobytes. Keep it under about 2 million characters
 ([14.2](#142-the-loader-and-the-size-limit)). The file has one byte per character:
 
@@ -11791,7 +11792,7 @@ wrap: copy an address from `docs/developer-guide.md` instead.
 | 33 | GET `RetrieveMetadataChanges(Query=@q)?@q=<query>`: every property of up to 10 tables, with their columns, keys and relationships | The definitions of tables and their parts, 4 requests at a time | `definitions` | Read |
 | 34 | GET `entities`, `attributes` or `entitykeys` `?$select=<id>,solutionid&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<id>',PropertyValues=[...])`, and `relationships?$select=relationshipid,name,solutionid&$filter=name eq '...' or ...` | The layer on top of tables, columns and keys (50 per request) and relationships (25 per request) | `definitions` | Read |
 | 35 | GET `GlobalOptionSetDefinitions/Microsoft.Dynamics.CRM.OptionSetMetadata` and `GlobalOptionSetDefinitions/Microsoft.Dynamics.CRM.BooleanOptionSetMetadata` | When global choices are compared | `definitions` | Read |
-| 36 | GET `msdyn_componentlayers?$select=msdyn_solutionname,msdyn_order&$filter=(msdyn_componentid eq '<id>' and msdyn_solutioncomponentname eq 'OptionSet')` | The layer on top of each managed global choice compared (one that isn't managed has only the Active layer), one request per choice, `concurrency` at a time | `definitions` | Read |
+| 36 | GET `msdyn_componentlayers?$select=msdyn_solutionname,msdyn_order&$filter=(msdyn_componentid eq '<id>' and msdyn_solutioncomponentname eq 'OptionSet')` | The layer on top of each global choice compared, one request per choice, `concurrency` at a time | `definitions` | Read |
 | 37 | GET `EntityDefinitions?$select=LogicalName,PrimaryIdAttribute,PrimaryNameAttribute,EntitySetName&$filter=...&$expand=Attributes($select=LogicalName,AttributeType,AttributeTypeName,AttributeOf,IsValidForRead,SourceType)` | The columns of each component table, and its primary name column, 40 tables per request | `columnsOf` | Read |
 | 38 | GET `<entity set>?$select=<id>&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<id>',PropertyValues=[...])[ and <TYPE_FILTER>]` | The other environment's components that are not among this side's own: whether they are here, 200 ids per request; 39 then reads those found | `definitions` | Read |
 | 39 | GET `<entity set>?$select=<id>,<columns>,solutionid&$filter=Microsoft.Dynamics.CRM.In(PropertyName='<id>',PropertyValues=[...])[ and <TYPE_FILTER>]`, with `Prefer: odata.include-annotations="OData.Community.Display.V1.FormattedValue,Microsoft.Dynamics.CRM.lookuplogicalname"` | Every other component's row, 50 per request (fewer for large rows, `PER_REQUEST`), the other environment's components that 38 found included; the forms, views and charts of tables held with all objects by table, 20 tables per request. Sent again without a column Dataverse refuses, which is then named among the columns not compared | `definitions` | Read |

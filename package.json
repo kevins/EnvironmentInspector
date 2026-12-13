@@ -1,6 +1,6 @@
 {
   "name": "environment-inspector",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "description": "Environment Inspector: a bookmarklet for Microsoft Dataverse / Dynamics 365 / Power Apps that finds and removes unmanaged layers and compares environments",
   "license": "MIT",

@@ -1,5 +1,16 @@
 # Changes
 
+## 2.0.2 (December 2026)
+
+**Compare environments**
+
+* **A global choice that only the hidden Basic solution holds is no longer an unmanaged change.** With *Unmanaged
+  changes*, a global choice that isn't managed was taken to have been made in the environment, and its layers weren't
+  read. A system choice can instead sit only in the hidden Basic solution, with no unmanaged layer, and it was listed with
+  an unmanaged layer on top. Its layers are now read, as a managed one's are, and only one with the unmanaged (Active)
+  layer on top is an unmanaged change, as for every other type of component. This takes one more request for each global
+  choice that isn't managed.
+
 ## 2.0.1 (December 2026)
 
 A release of fixes: the account Environment Inspector uses on the maker portal; the parts that no component list names,

@@ -1076,11 +1076,12 @@ each component, chosen or not, so that a layer of any installed solution shows. 
 conditions and items, a custom control's files) are read through the listed component they belong to, and count as
 held by its solutions; when such a read fails, the parts it would have found are *Couldn't compare* (of web resources,
 only a custom control's files, named `cc_<control>/…`). With *Unmanaged changes*, the global choices changed or made
-in either environment, which have no row of their own for that search, are found through their definitions (one that
-isn't managed was made there: its only layer is the unmanaged one) and, for the managed ones, through the solution
-summary, as a scan finds them, each confirmed by its layers. It also looks here for every component the snapshot holds
-(first whether it is here, then its definition), so a component outside the chosen solutions here is found rather than
-reported missing. Layers are read only for the layer on top of each managed global choice (one request each) and for a
+in either environment, which have no row of their own for that search, are found through their definitions (those
+that aren't managed) and, for the managed ones, through the solution summary, as a scan finds them, each confirmed by
+its layers: a choice that isn't managed but sits only in the hidden Basic solution, with no unmanaged layer, isn't an
+unmanaged change, as a component of any other type in Basic isn't. It also looks here for every component the snapshot
+holds (first whether it is here, then its definition), so a component outside the chosen solutions here is found rather
+than reported missing. Layers are read only for the layer on top of each global choice (one request each) and for a
 component's Layers tab.
 
 #### The overview
@@ -3004,12 +3005,12 @@ environment. Deleting calls `removeLayers`, which checks each component before a
 **Comparing environments** (`readSide`, `compareSides`) reads each environment in bulk: the solutions; the component
 lists of the chosen solutions with their patches and pending upgrades, and the parts that no list names of the
 components they list, through those components, as a scan reads them (200 components per request); with *Unmanaged
-changes*, every component whose own row names the Active solution, and the global choices made in the environment
-(not managed) or that the solution summary flags as changed there (managed); then each component's definition, by id
+changes*, every component whose own row names the Active solution, and the global choices that aren't managed or that
+the solution summary flags as changed there (managed), each kept only with the Active layer on top; then each
+component's definition, by id
 (50 per request, fewer for large ones such as forms and web resources) or through the metadata API for tables and their
 columns, keys and relationships (10 tables per request), and the solution of its top layer from its own `solutionid` (a
-global choice has none: a managed one's layers are read, one request each, while one that isn't managed has only the
-Active layer). This environment also reads the snapshot's components that aren't among its own:
+global choice has none: its layers are read, one request each). This environment also reads the snapshot's components that aren't among its own:
 first which of them are here (200 ids per request), then their definitions. A few more reads name the components
 Dataverse makes in each environment (the tables of plug-in steps and column mappings, the workflow behind a real-time
 workflow's step) and find every solution that holds each component, chosen or not (200 ids per request). The two
@@ -3134,7 +3135,7 @@ update the lock file. `npm run build` runs `node build-bookmarklet.mjs`, which:
    and runs it, and writes the link, `environment-inspector.bookmarklet.txt`.
 4. Writes `Install Environment Inspector.html`, with the link as a button to drag, in a box with **Copy**, and the
    version, the build date and the sizes.
-5. Prints the size, for example `bookmarklet 2.0.1: 302587 characters (708.5 KB unpacked)`.
+5. Prints the size, for example `bookmarklet 2.0.2: 302575 characters (708.4 KB unpacked)`.
 
 **Check the size it prints.** Edge accepts a favourite's address of up to about 2 million characters. The link is
 compressed to keep it short (about 302,600 characters); unpacking it when it is clicked takes a few milliseconds. The
